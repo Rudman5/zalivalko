@@ -10,3 +10,5 @@
 - [ ] New Waterings use the interval in force on their day under the updated Winter dates
 - [ ] Unit tests cover custom Winter ranges, including ones that wrap past New Year
 - [ ] Responsive on phone and tablet
+
+**Implementation note (ticket 08):** Due dates are recomputed from the Household's *current* Winter dates. Editing the Winter dates so that a Plant's last Watering falls in the other season changes that Plant's Due date. Freezing it would need the season stored per Watering; accepted as a rare edge case (a Plant's Due date also moves when its Watering intervals are edited).
