@@ -34,12 +34,13 @@ describe('signing in with an email code', () => {
     expect(data.session).toBeNull();
   });
 
-  it('ends the session on sign out, so it cannot be refreshed', async () => {
+  it('ends the device session on sign out, so it cannot be refreshed', async () => {
     const { client } = await signInAsNewPerson();
     const { data: before } = await client.auth.getSession();
     const refreshToken = before.session!.refresh_token;
 
-    await client.auth.signOut();
+    const { error: signOutError } = await client.auth.signOut({ scope: 'local' });
+    expect(signOutError).toBeNull();
 
     const { error } = await newAppClient().auth.refreshSession({ refresh_token: refreshToken });
     expect(error).not.toBeNull();
