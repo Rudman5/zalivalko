@@ -27,6 +27,7 @@ export default function JoinHouseholdScreen() {
     } catch (e) {
       setBusy(false);
       if (e instanceof HouseholdError && e.reason === 'invalid_invite_code') setError(t.invalidCode);
+      else if (e instanceof HouseholdError && e.reason === 'too_many_attempts') setError(t.tooManyAttempts);
       else if (e instanceof HouseholdError && e.reason === 'already_in_household') {
         setError(strings.householdErrors.alreadyInHousehold);
         await refresh();

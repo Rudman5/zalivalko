@@ -28,6 +28,7 @@ export type HouseholdErrorReason =
   | 'household_name_invalid'
   | 'already_in_household'
   | 'invalid_invite_code'
+  | 'too_many_attempts'
   | 'display_name_invalid'
   | 'not_in_household'
   | 'household_would_be_deleted'
@@ -46,6 +47,7 @@ const reasons: readonly HouseholdErrorReason[] = [
   'household_name_invalid',
   'already_in_household',
   'invalid_invite_code',
+  'too_many_attempts',
   'display_name_invalid',
   'not_in_household',
   'household_would_be_deleted',
@@ -77,10 +79,16 @@ export async function createHousehold(client: Client, name: string): Promise<Hou
   return toHousehold(data);
 }
 
-/** Joins the Household with this invite code, as typed (case, spaces and dashes don't matter). */
+/**
+ * Joins the Household with this invite code, as typed (case, spaces and dashes don't matter).
+ * After 5 wrong codes within an hour, refuses with `too_many_attempts` whatever the code.
+ */
 export async function joinHousehold(client: Client, inviteCode: string): Promise<Household> {
   const { data, error } = await client.rpc('join_household', { invite_code: inviteCode });
   if (error) fail(error);
+  // A wrong code comes back as an empty row rather than an error, so that the server can record
+  // it towards the limit of wrong codes (an error would roll the record back).
+  if (data?.id == null) throw new HouseholdError('invalid_invite_code');
   return toHousehold(data);
 }
 

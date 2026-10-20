@@ -43,6 +43,7 @@ export const strings = {
     back: 'Back',
     codeRequired: 'Enter the 8-character invite code.',
     invalidCode: "No Household has that invite code. Check it with a Member and try again.",
+    tooManyAttempts: 'Too many wrong codes. Try again in an hour.',
   },
   chooseName: {
     title: 'What should we call you?',

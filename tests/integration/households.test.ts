@@ -77,6 +77,33 @@ describe('joining a Household by invite code', () => {
   });
 });
 
+describe('limiting wrong invite codes', () => {
+  it('refuses a 6th try within an hour, even with the right code, without affecting anyone else', async () => {
+    const ana = await signInAsNewPerson();
+    const household = await createHousehold(ana.client, 'Flat');
+    const bor = await signInAsNewPerson();
+    const cid = await signInAsNewPerson();
+    const wrongCode = household.inviteCode === 'AAAAAAAA' ? 'BBBBBBBB' : 'AAAAAAAA';
+
+    for (let i = 0; i < 5; i++) {
+      await expect(joinHousehold(bor.client, wrongCode)).rejects.toEqual(
+        new HouseholdError('invalid_invite_code'),
+      );
+    }
+    await expect(joinHousehold(bor.client, household.inviteCode)).rejects.toEqual(
+      new HouseholdError('too_many_attempts'),
+    );
+    expect(await getMyHousehold(bor.client)).toBeNull();
+
+    // Cid has no wrong tries of his own, so Bor's don't hold him back.
+    expect(await joinHousehold(cid.client, household.inviteCode)).toEqual(household);
+    // And Cid joining doesn't lift Bor's limit.
+    await expect(joinHousehold(bor.client, household.inviteCode)).rejects.toEqual(
+      new HouseholdError('too_many_attempts'),
+    );
+  });
+});
+
 describe('belonging to exactly one Household', () => {
   it('stops a Member from creating or joining another Household', async () => {
     const ana = await signInAsNewPerson();
