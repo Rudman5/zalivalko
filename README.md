@@ -68,7 +68,7 @@ Screens, notifications and the camera are checked by hand on an Android phone an
 
 ## Reminders
 
-Every 5 minutes pg_cron calls the `send-reminders` Edge Function with the service role key. It asks the Watering rules' Reminder plan what is due for each Member at their Reminder time, in their device's time zone, sends it through Expo push to their registered `devices`, and records it in `reminders_sent` so it isn't sent twice that day. The job's logic is in `send.ts`, which the integration tests run directly against a fake Expo push server.
+Every 5 minutes pg_cron calls the `send-reminders` Edge Function with the service role key. It asks the Watering rules' Reminder plan what is due for each Member at their Reminder time, in their device's time zone, sends it through Expo push to their registered `devices`, and records it in `reminders_sent` so it isn't sent twice that day. A Member's Mutes (`mutes`, set with `set_plant_muted`) and pause (`members.reminders_paused`, set with `set_reminders_paused`) reach the plan through `reminder_job_mutes()` and affect only that Member. The job's logic is in `send.ts`, which the integration tests run directly against a fake Expo push server.
 
 The cron job does nothing until two Vault secrets say where to call and with which key. They are not set locally by default, so tests never race it. To get real Reminders from local Supabase (on a development build, see below), run this in Studio's SQL editor once after each `pnpm db:reset`. `http://kong:8000` is the API gateway as seen from the database container, and the key is `SERVICE_ROLE_KEY` from `pnpm exec supabase status -o env`:
 

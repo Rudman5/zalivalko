@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
 import { useLiveData } from '@/components/live';
+import { MutePlant } from '@/components/mutes';
 import { usePhotoUrls } from '@/components/photos';
 import { describeDueStatus, PlantThumb } from '@/components/plants';
 import { PlantNetCredit, SpeciesName } from '@/components/species';
@@ -177,6 +178,7 @@ export default function PlantScreen() {
         ) : (
           <Button title={strings.watering.watered} busy={busy} onPress={() => water(plant)} />
         )}
+        <MutePlant plantId={plant.id} plantName={plant.name} />
         {history.length > 0 ? (
           <Card>
             <Heading>{t.history}</Heading>

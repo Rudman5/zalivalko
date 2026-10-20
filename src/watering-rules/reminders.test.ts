@@ -109,3 +109,30 @@ describe('reminderPlan', () => {
     expect(plan('2026-10-24T17:00:00Z', [ana], [dueSaturday]).map((r) => r.day)).toEqual(['2026-10-24']);
   });
 });
+
+describe('reminderPlan with Mutes and paused Reminders', () => {
+  const bor: ReminderMember = { id: 'bor', reminderTime: '19:00', timeZone: 'Europe/Ljubljana', sent: [] };
+  const onTheDueDay = '2026-10-28T18:00:00Z'; // Monstera overdue by 1 day, Basil due today
+
+  it('does not remind a Member of a Plant they muted, but still reminds the others', () => {
+    const anaMutedBasil = { ...ana, mutedPlantIds: ['basil'] };
+
+    expect(plan(onTheDueDay, [anaMutedBasil, bor])).toEqual([
+      { member: 'ana', plant: 'monstera', day: '2026-10-28', status: { kind: 'overdue', days: 1 } },
+      { member: 'bor', plant: 'monstera', day: '2026-10-28', status: { kind: 'overdue', days: 1 } },
+      { member: 'bor', plant: 'basil', day: '2026-10-28', status: { kind: 'today' } },
+    ]);
+  });
+
+  it('sends nothing to a Member who paused their Reminders, but still reminds the others', () => {
+    const anaOnHoliday = { ...ana, paused: true };
+
+    expect(plan(onTheDueDay, [anaOnHoliday, bor]).map((r) => r.member)).toEqual(['bor', 'bor']);
+  });
+
+  it('reminds a Member again once they resume, of every Plant still due', () => {
+    const anaBack = { ...ana, paused: false };
+
+    expect(plan(onTheDueDay, [anaBack]).map((r) => r.plant)).toEqual(['monstera', 'basil']);
+  });
+});
