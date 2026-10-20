@@ -2,3 +2,12 @@
 // Rules for this folder: relative imports with explicit `.ts` extensions, no packages,
 // no platform globals, no I/O. Pass dates and times in.
 export { DEFAULT_WINTER, isInWinter, type MonthDay, type Winter } from './winter.ts';
+export {
+  addDays,
+  daysBetween,
+  dueDate,
+  dueStatus,
+  type DueStatus,
+  type WateringIntervals,
+} from './due.ts';
+export { AGENDA_GROUPS, agendaGroup, type AgendaGroup } from './agenda.ts';
