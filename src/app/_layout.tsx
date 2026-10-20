@@ -4,32 +4,57 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { SessionProvider, useSession } from '@/auth/session';
+import { Button, ErrorText, Screen } from '@/components/ui';
+import { MyHouseholdProvider, useMyHousehold } from '@/households/my-household';
+import { strings } from '@/strings';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
     <SessionProvider>
-      <StatusBar style="auto" />
-      <Routes />
+      <MyHouseholdProvider>
+        <StatusBar style="auto" />
+        <Routes />
+      </MyHouseholdProvider>
     </SessionProvider>
   );
 }
 
 function Routes() {
-  const { session, isLoading } = useSession();
+  const { session, isLoading: sessionLoading } = useSession();
+  const { household, isLoading: householdLoading, failed, refresh } = useMyHousehold();
+  const isLoading = sessionLoading || (session !== null && householdLoading);
 
-  // Keep the splash screen up until the stored session has been read.
+  // Keep the splash screen up until the stored session and the Household have been read.
   useEffect(() => {
     if (!isLoading) SplashScreen.hideAsync();
   }, [isLoading]);
   if (isLoading) return null;
 
   const signedIn = session !== null;
+  const inHousehold = household !== null;
+
+  // Without knowing whether the person has a Household, don't offer to create or join one.
+  if (signedIn && !inHousehold && failed) {
+    return (
+      <Screen>
+        <ErrorText>{strings.householdErrors.loadFailed}</ErrorText>
+        <Button title={strings.householdErrors.retry} onPress={refresh} />
+      </Screen>
+    );
+  }
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={signedIn}>
+      <Stack.Protected guard={signedIn && inHousehold}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="settings" />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !inHousehold}>
+        <Stack.Screen name="welcome" />
+        <Stack.Screen name="create-household" />
+        <Stack.Screen name="join-household" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />

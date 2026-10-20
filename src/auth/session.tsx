@@ -27,3 +27,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 export function useSession(): SessionState {
   return useContext(SessionContext);
 }
+
+/**
+ * Ends this device's session only; the Member stays signed in on their other devices.
+ * The session is cleared from the device even if the server can't be reached.
+ */
+export async function signOutThisDevice(): Promise<void> {
+  await supabase.auth.signOut({ scope: 'local' });
+}

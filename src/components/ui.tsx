@@ -48,6 +48,25 @@ export function Title({ children }: { children: ReactNode }) {
   return <Text style={[styles.title, { color: useColors().text }]}>{children}</Text>;
 }
 
+export function Heading({ children }: { children: ReactNode }) {
+  return <Text style={[styles.heading, { color: useColors().muted }]} accessibilityRole="header">{children}</Text>;
+}
+
+/** A bordered group of rows, e.g. a list of Members. */
+export function Card({ children }: { children: ReactNode }) {
+  const colors = useColors();
+  return <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.field }]}>{children}</View>;
+}
+
+/** Large, spaced-out text that is easy to read aloud, such as an invite code. */
+export function BigCode({ children }: { children: string }) {
+  return (
+    <Text selectable style={[styles.bigCode, { color: useColors().text }]}>
+      {children}
+    </Text>
+  );
+}
+
 export function Body({ children, muted }: { children: ReactNode; muted?: boolean }) {
   const colors = useColors();
   return <Text style={[styles.body, { color: muted ? colors.muted : colors.text }]}>{children}</Text>;
@@ -107,6 +126,9 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', gap: 16 },
   title: { fontSize: 28, fontWeight: '700' },
+  heading: { fontSize: 14, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 8 },
+  card: { borderWidth: 1, borderRadius: 10, padding: 14, gap: 10 },
+  bigCode: { fontSize: 36, fontWeight: '700', letterSpacing: 6, fontVariant: ['tabular-nums'] },
   body: { fontSize: 16, lineHeight: 22 },
   field: { gap: 6 },
   label: { fontSize: 14, fontWeight: '600' },

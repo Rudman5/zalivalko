@@ -1,30 +1,20 @@
-import { useState } from 'react';
+import { router } from 'expo-router';
 
-import { useSession } from '@/auth/session';
 import { Body, Button, Screen, Title } from '@/components/ui';
-import { supabase } from '@/lib/supabase';
+import { useMyHousehold } from '@/households/my-household';
 import { strings } from '@/strings';
 
-const t = strings.noHousehold;
+const t = strings.household;
 
-// Until Households exist (ticket 02), every signed-in person lands here.
-export default function NoHouseholdScreen() {
-  const { session } = useSession();
-  const [signingOut, setSigningOut] = useState(false);
-
-  async function signOut() {
-    setSigningOut(true);
-    // Ends this device's session only; the Member stays signed in on their other devices.
-    // The session is cleared from the device even if the server can't be reached.
-    await supabase.auth.signOut({ scope: 'local' });
-  }
+// The Household's main screen. The Agenda of Plants replaces the placeholder in a later ticket.
+export default function HouseholdHomeScreen() {
+  const { household } = useMyHousehold();
 
   return (
     <Screen>
-      <Title>{t.title}</Title>
-      <Body>{t.body}</Body>
-      {session?.user.email ? <Body muted>{t.signedInAs(session.user.email)}</Body> : null}
-      <Button title={t.signOut} variant="secondary" busy={signingOut} onPress={signOut} />
+      <Title>{household?.name ?? strings.appName}</Title>
+      <Body muted>{t.comingSoon}</Body>
+      <Button title={t.settings} variant="secondary" onPress={() => router.push('/settings')} />
     </Screen>
   );
 }
