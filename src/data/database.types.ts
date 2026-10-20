@@ -73,14 +73,14 @@ isOneToOne: false
                   ]
                 },"members": {
                   Row: {
-                    "email": string,"household_id": string,"joined_at": string,"reminder_time": string,"time_zone": string,"user_id": string
+                    "email": string,"household_id": string,"joined_at": string,"reminder_time": string,"reminders_paused": boolean,"time_zone": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "email": string,"household_id": string,"joined_at"?: string,"reminder_time"?: string,"time_zone"?: string,"user_id": string
+                    "email": string,"household_id": string,"joined_at"?: string,"reminder_time"?: string,"reminders_paused"?: boolean,"time_zone"?: string,"user_id": string
                   }
                   Update: {
-                    "email"?: string,"household_id"?: string,"joined_at"?: string,"reminder_time"?: string,"time_zone"?: string,"user_id"?: string
+                    "email"?: string,"household_id"?: string,"joined_at"?: string,"reminder_time"?: string,"reminders_paused"?: boolean,"time_zone"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -88,6 +88,32 @@ isOneToOne: false
       columns: ["household_id"]
 isOneToOne: false
       referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mutes": {
+                  Row: {
+                    "created_at": string,"member_id": string,"plant_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"member_id": string,"plant_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"member_id"?: string,"plant_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mutes_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["user_id"]
+    },{
+      foreignKeyName: "mutes_plant_id_fkey"
+      columns: ["plant_id"]
+isOneToOne: false
+      referencedRelation: "plants"
       referencedColumns: ["id"]
     }
                   ]
@@ -299,6 +325,11 @@ isOneToOne: false
 "release_reminders":
 { Args: { "reminders": Json }; Returns: undefined
                            },
+"reminder_job_mutes":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "member_id": string,"muted_plant_ids": (string)[],"paused": boolean
+            }[]
+                           },
 "reminder_job_state":
 { Args: Record<PropertyKey, never>; Returns: {
               "household_id": string,"members": Json,"plants": Json,"winter": Json
@@ -324,8 +355,14 @@ isOneToOne: false
 "set_display_name":
 { Args: { "display_name": string }; Returns: string
                            },
+"set_plant_muted":
+{ Args: { "muted": boolean,"plant_id": string }; Returns: undefined
+                           },
 "set_reminder_settings":
 { Args: { "reminder_time"?: string,"time_zone"?: string }; Returns: undefined
+                           },
+"set_reminders_paused":
+{ Args: { "paused": boolean }; Returns: undefined
                            },
 "set_winter":
 { Args: { "end_day": number,"end_month": number,"start_day": number,"start_month": number }; Returns: {
