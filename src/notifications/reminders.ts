@@ -16,8 +16,11 @@ import {
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 
+import { reminderTapDestination } from './reminder-actions';
+
 // Reminders on this device: the notification permission, the push token registered against the
-// Member, keeping their time zone current, and opening a Plant when its Reminder is tapped.
+// Member, keeping their time zone current, and opening a Plant (or, for a digest, the Agenda)
+// when its Reminder is tapped.
 // Push needs a development build (not Expo Go) with FCM credentials; see README.
 
 /** The Android channel the send-reminders job posts to. */
@@ -104,16 +107,24 @@ export function useReminderRegistration(membership: string | null): void {
   }, [membership]);
 }
 
-/** Opens the Plant whose Reminder was tapped, including one that started the app. */
+/**
+ * Opens the Plant whose Reminder was tapped, or the Agenda for a digest, including when the tap
+ * started the app. Used on the Agenda.
+ */
 export function useOpenPlantFromReminder(): void {
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const data = response.notification.request.content.data as { type?: string; plantId?: string } | null;
-    if (data?.type !== 'reminder' || typeof data.plantId !== 'string') return;
+    const destination = reminderTapDestination(response.notification.request.content.data);
+    if (!destination) return;
     // Handled once: don't reopen the Plant every time this screen mounts again.
     Notifications.clearLastNotificationResponseAsync().catch(() => {});
-    router.push({ pathname: '/plants/[id]', params: { id: data.plantId } });
+    if (destination.to === 'plant') {
+      router.push({ pathname: '/plants/[id]', params: { id: destination.plantId } });
+    } else if (router.canDismiss()) {
+      // Back to the Agenda, from wherever the app was left.
+      router.dismissTo('/');
+    }
   }, [response]);
 }
 

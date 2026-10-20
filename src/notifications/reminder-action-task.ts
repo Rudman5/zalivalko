@@ -7,15 +7,18 @@ import { strings } from '@/strings';
 import { wateringQueue } from '@/watering-queue/app';
 
 import {
+  DIGEST_CATEGORY,
   handleReminderAction,
   REMINDER_CATEGORY,
   TOMORROW_ACTION,
   WATERED_ACTION,
+  WATERED_ALL_ACTION,
   type ReminderActionDevice,
 } from './reminder-actions';
 import { deviceTimeZone } from './reminders';
 
-// Wires the Watered and Tomorrow buttons on a Reminder to handleReminderAction. Imported first
+// Wires the Watered and Tomorrow buttons on a Reminder, and Watered all on a digest, to
+// handleReminderAction. Imported first
 // by the app's entry (index.ts), because Android runs this task headless, without the app's
 // screens, when a button is tapped while the app is closed or in the background. While the app
 // is open, the response listener gets the tap instead. Push needs a development build.
@@ -67,4 +70,7 @@ Notifications.addNotificationResponseReceivedListener((response) => {
 Notifications.setNotificationCategoryAsync(REMINDER_CATEGORY, [
   { identifier: WATERED_ACTION, buttonTitle: strings.reminders.wateredAction, options: { opensAppToForeground: false } },
   { identifier: TOMORROW_ACTION, buttonTitle: strings.reminders.tomorrowAction, options: { opensAppToForeground: false } },
+]).catch(() => {});
+Notifications.setNotificationCategoryAsync(DIGEST_CATEGORY, [
+  { identifier: WATERED_ALL_ACTION, buttonTitle: strings.reminders.wateredAllAction, options: { opensAppToForeground: false } },
 ]).catch(() => {});
