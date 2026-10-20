@@ -1,7 +1,9 @@
+import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
+import { usePhotoUrls } from '@/components/photos';
 import { describeDueStatus, PlantThumb } from '@/components/plants';
 import { Body, Button, Card, ErrorText, Heading, Screen, Title } from '@/components/ui';
 import { deletePlant, getPlant, PlantError, type Plant } from '@/data/plants';
@@ -19,6 +21,8 @@ export default function PlantScreen() {
   const [loaded, setLoaded] = useState<{ plant: Plant; roomName: string } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const photoPath = loaded?.plant.photoPath ?? null;
+  const photoUrl = usePhotoUrls([photoPath])[photoPath ?? ''] ?? null;
 
   const load = useCallback(async () => {
     try {
@@ -81,8 +85,18 @@ export default function PlantScreen() {
 
   return (
     <Screen>
+      {photoPath && photoUrl ? (
+        <Image
+          source={{ uri: photoUrl, cacheKey: photoPath }}
+          accessible
+          accessibilityLabel={strings.photo.alt(plant.name)}
+          contentFit="cover"
+          transition={150}
+          style={styles.photo}
+        />
+      ) : null}
       <View style={styles.hero}>
-        <PlantThumb name={plant.name} size={88} />
+        {photoPath && photoUrl ? null : <PlantThumb name={plant.name} size={88} />}
         <View style={styles.heroText}>
           <Title>{plant.name}</Title>
           {due ? <Body muted>{describeDueStatus(dueStatus(due, today()))}</Body> : null}
@@ -118,6 +132,7 @@ export default function PlantScreen() {
 }
 
 const styles = StyleSheet.create({
+  photo: { width: '100%', maxWidth: 420, aspectRatio: 1, alignSelf: 'center', borderRadius: 16 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   heroText: { flex: 1, gap: 4 },
 });

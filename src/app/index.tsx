@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Chips, PlantThumb } from '@/components/plants';
+import { PlantPhoto, usePhotoUrls } from '@/components/photos';
+import { Chips } from '@/components/plants';
 import { Body, Button, ErrorText, TextButton, useColors } from '@/components/ui';
 import { listPlants, type Plant } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
@@ -59,6 +60,7 @@ export default function AgendaScreen() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [roomFilter, setRoomFilter] = useState<string>(ALL);
+  const photoUrls = usePhotoUrls((data?.plants ?? []).map((p) => p.photoPath));
 
   const reload = useCallback(async () => {
     try {
@@ -108,7 +110,13 @@ export default function AgendaScreen() {
         {entries.length === 0 ? (
           <Text style={[styles.none, { color: colors.muted }]}>{t.nothingHere}</Text>
         ) : (
-          entries.map((entry) => <AgendaRowView key={entry.plant.plant.id} entry={entry} />)
+          entries.map((entry) => (
+            <AgendaRowView
+              key={entry.plant.plant.id}
+              entry={entry}
+              photoUrl={entry.plant.plant.photoPath ? photoUrls[entry.plant.plant.photoPath] : null}
+            />
+          ))
         )}
       </View>
     );
@@ -185,7 +193,13 @@ export default function AgendaScreen() {
   );
 }
 
-function AgendaRowView({ entry }: { entry: AgendaEntry<AgendaRow> }) {
+function AgendaRowView({
+  entry,
+  photoUrl,
+}: {
+  entry: AgendaEntry<AgendaRow>;
+  photoUrl: string | null | undefined;
+}) {
   const colors = useColors();
   const { plant, roomName } = entry.plant;
   const days = entry.status.kind === 'upcoming' && entry.status.days > 1 ? entry.status.days : null;
@@ -196,7 +210,7 @@ function AgendaRowView({ entry }: { entry: AgendaEntry<AgendaRow> }) {
       accessibilityLabel={`${plant.name}, ${tag}`}
       onPress={() => router.push({ pathname: '/plants/[id]', params: { id: plant.id } })}
       style={({ pressed }) => [styles.row, { borderColor: colors.border }, pressed && { opacity: 0.6 }]}>
-      <PlantThumb name={plant.name} />
+      <PlantPhoto name={plant.name} photoPath={plant.photoPath} url={photoUrl} />
       <View style={styles.rowText}>
         <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
           {plant.name}
