@@ -2,8 +2,9 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { SpeciesField } from '@/components/species';
 import { Body, Button, ErrorText, Field, Row, TextButton, useColors } from '@/components/ui';
-import { PlantError, type PlantDetails } from '@/data/plants';
+import { PlantError, type PlantDetails, type Species } from '@/data/plants';
 import type { Room } from '@/data/rooms';
 import { formatDay, today } from '@/lib/days';
 import { strings } from '@/strings';
@@ -114,6 +115,8 @@ function messageFor(e: unknown): string {
       return f.descriptionTooLong;
     case 'watering_interval_invalid':
       return f.intervalInvalid;
+    case 'species_invalid':
+      return f.speciesInvalid;
     case 'last_watered_in_future':
       return f.lastWateredInFuture;
     case 'room_not_found':
@@ -153,6 +156,8 @@ export function PlantForm({
 }) {
   const [roomId, setRoomId] = useState<string | null>(initial.roomId ?? rooms[0]?.id ?? null);
   const [name, setName] = useState(initial.name ?? '');
+  const [species, setSpecies] = useState<Species | null>(initial.species ?? null);
+  const [speciesQuery, setSpeciesQuery] = useState('');
   const [description, setDescription] = useState(initial.description ?? '');
   const [summer, setSummer] = useState(initial.summerIntervalDays?.toString() ?? '7');
   const [winter, setWinter] = useState(initial.winterIntervalDays?.toString() ?? '14');
@@ -166,6 +171,8 @@ export function PlantForm({
     const winterDays = parseDays(winter);
     if (!roomId) return setError(f.roomRequired);
     if (trimmed.length < 1 || trimmed.length > 60) return setError(f.nameRequired);
+    // Typed but not picked from the suggestions.
+    if (!species && speciesQuery.trim()) return setError(f.speciesInvalid);
     if (summerDays === null || winterDays === null) return setError(f.intervalInvalid);
     setSaving(true);
     setError(null);
@@ -174,6 +181,7 @@ export function PlantForm({
         {
           roomId,
           name: trimmed,
+          species,
           description: description.trim(),
           summerIntervalDays: summerDays,
           winterIntervalDays: winterDays,
@@ -204,6 +212,12 @@ export function PlantForm({
         onChangeText={setName}
         autoCapitalize="sentences"
         maxLength={60}
+      />
+      <SpeciesField
+        species={species}
+        onChangeSpecies={setSpecies}
+        query={speciesQuery}
+        onChangeQuery={setSpeciesQuery}
       />
       <Field
         label={f.descriptionLabel}
