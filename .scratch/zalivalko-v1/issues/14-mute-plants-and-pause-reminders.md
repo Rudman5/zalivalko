@@ -1,6 +1,6 @@
 # 14: Mute Plants and pause Reminders
 
-**What to build:** A Member can Mute individual Plants (from the Plant page) and pause all their Reminders (from Settings, e.g. on holiday). Both affect only that Member. Muted or paused Plants still appear in "Needs water".
+**What to build:** A Member can Mute individual Plants (from the Plant page) and pause all their Reminders (from Settings, e.g. on holiday). Both affect only that Member. Muted or paused Plants still appear in the Agenda.
 
 **Blocked by:** 10 (Daily per-Plant Reminders)
 
@@ -9,5 +9,5 @@
 - [ ] Mute and unmute a Plant from its Plant page; the Plant shows it's muted for this Member
 - [ ] Pause and resume all Reminders from Settings
 - [ ] The Reminder plan excludes Muted Plants and paused Members, and only for that Member (unit tests)
-- [ ] Due Plants still appear in "Needs water" regardless
+- [ ] Due Plants still appear in the Agenda regardless
 - [ ] Responsive on phone and tablet

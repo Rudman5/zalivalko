@@ -90,21 +90,21 @@ Taking a photo identifies the Species with Pl@ntNet. Typing a name autocompletes
 54. As a Member, I want to choose between one Reminder per due Plant and a single daily digest, so that a busy watering day doesn't flood my notifications if I prefer the digest.
 55. As a Member using per-Plant Reminders, I want **Watered** and **Tomorrow** buttons on each Reminder, so that I can act without opening the app.
 56. As a Member using the digest, I want a **Watered all** button that records a Watering for every Plant in it, so that I can clear the day in one tap.
-57. As a Member tapping a Reminder's body, I want the app to open on that Plant (or on "Needs water" for the digest), so that I can see details.
+57. As a Member tapping a Reminder's body, I want the app to open on that Plant (or on the Agenda for the digest), so that I can see details.
 58. As a Member tapping **Tomorrow**, I want only my own Reminder for that Plant to be delayed until my Reminder time tomorrow, so that others are still reminded today.
 59. As a Member, I want an unwatered Plant to be reminded again every day at my Reminder time until someone waters it, so that overdue Plants aren't forgotten.
 60. As a Member, I want my Reminder for a Plant to disappear when another Member waters it, so that I don't water it twice.
 61. As a Member, I want to Mute individual Plants, so that I don't get Reminders for Plants someone else looks after.
 62. As a Member, I want to pause all my Reminders (e.g. on holiday), so that I'm not notified while away.
 63. As a Member, I want Muting and pausing to affect only me, so that other Members still get their Reminders.
-64. As a Member who has Muted a Plant or paused Reminders, I want due Plants to still appear in "Needs water" in the app, so that I can see the state of things.
+64. As a Member who has Muted a Plant or paused Reminders, I want due Plants to still appear in the Agenda, so that I can see the state of things.
 65. As a Member, I want to be asked for notification permission at a sensible moment, with an explanation, so that I understand why it's needed.
 
 ### Main screen and layout
 
-66. As a Member opening the app, I want a "Needs water" section at the top listing overdue and due-today Plants, so that I immediately see what to do.
-67. As a Member, I want below it a list of Rooms with their Plants and "due in N days", so that I can browse everything by place.
-68. As a Member, I want to mark a Plant watered directly from the "Needs water" list, so that common actions are one tap.
+66. As a Member opening the app, I want an Agenda of Plants grouped by when they're due (Overdue, Today, Tomorrow, This week, Later), so that I immediately see what to do.
+67. As a Member, I want Room filter chips on the Agenda, so that I can focus on one Room.
+68. As a Member, I want a round Watered button on every Agenda row that turns into Not watered once tapped (moving the Plant to "Watered today"), so that common actions and their correction are one tap.
 69. As a Member on a tablet, I want the layout to use the extra width responsively, so that the app is comfortable on larger screens.
 70. As a Member, I want changes made by other Members (new Plants, Waterings) to appear without restarting the app, so that what I see is current.
 
@@ -195,7 +195,7 @@ Taking a photo identifies the Species with Pl@ntNet. Typing a name autocompletes
 ## Further Notes
 
 - Domain vocabulary is defined in `GLOSSARY.md`; decisions in `docs/adr/0001-native-expo-app-android-first.md` and `docs/adr/0002-supabase-is-the-whole-backend.md`.
-- A UI design pass (likely via `/prototype`) is wanted before or alongside building the screens, starting with the main screen ("Needs water" then Rooms).
+- The main screen design was settled by a UI prototype: the **Agenda** layout (variant C), kept on branch `prototype/main-screen`. Other screens follow its visual direction.
 - iOS needs a paid Apple Developer Program membership ($99/year) for TestFlight and push notifications. Android development is free.
 - Each TestFlight build expires after 90 days, so iPhone users need a fresh build at least that often.
 - iOS distribution through TestFlight is deferred until the Apple Developer Program membership is bought. It will be a ready-for-human ticket then; the iOS build must keep working throughout, but nobody tests on iPhone yet.
