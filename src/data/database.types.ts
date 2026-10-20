@@ -57,6 +57,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"profiles": {
+                  Row: {
+                    "display_name": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "display_name": string,"user_id": string
+                  }
+                  Update: {
+                    "display_name"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -90,7 +104,10 @@ isOneToOne: false
         to: "households"
         isOneToOne: true
         isSetofReturn: false
-      } }
+      } },
+"set_display_name":
+{ Args: { "display_name": string }; Returns: string
+                           }
           }
           Enums: {
             [_ in never]: never

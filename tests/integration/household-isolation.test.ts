@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createHousehold, getMyHousehold } from '../../src/data/households.ts';
+import { createHousehold, getMyHousehold, setMyDisplayName } from '../../src/data/households.ts';
 import { newAppClient, resetData, signInAsNewPerson } from './helpers.ts';
 
 beforeEach(resetData);
@@ -28,6 +28,27 @@ describe("a Member cannot read another Household's data", () => {
     expect(asked.data).toEqual([]);
     const askedMembers = await bor.client.from('members').select('user_id').eq('household_id', flat.id);
     expect(askedMembers.data).toEqual([]);
+  });
+
+  it("cannot read the other Household's display names, or anyone's while signed out", async () => {
+    const { ana, bor } = await twoHouseholds();
+    await setMyDisplayName(ana.client, 'Ana');
+    await setMyDisplayName(bor.client, 'Bor');
+
+    expect((await bor.client.from('profiles').select('user_id')).data).toEqual([{ user_id: bor.id }]);
+    const asked = await bor.client.from('profiles').select('display_name').eq('user_id', ana.id);
+    expect(asked.data).toEqual([]);
+    expect((await newAppClient().from('profiles').select('user_id')).data ?? []).toEqual([]);
+  });
+
+  it("cannot change another person's display name", async () => {
+    const { ana, bor } = await twoHouseholds();
+    await setMyDisplayName(ana.client, 'Ana');
+
+    await bor.client.from('profiles').update({ display_name: 'Taken over' }).eq('user_id', ana.id);
+    await bor.client.from('profiles').upsert({ user_id: ana.id, display_name: 'Taken over' });
+
+    expect((await getMyHousehold(ana.client))?.members[0]?.displayName).toBe('Ana');
   });
 
   it('shows nothing to a signed-in person without a Household, or to anyone signed out', async () => {

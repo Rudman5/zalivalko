@@ -18,6 +18,8 @@ export type Household = {
 export type Member = {
   id: string;
   email: string;
+  /** Null until the Member chooses one. Show the email instead. */
+  displayName: string | null;
   joinedAt: string;
 };
 
@@ -25,7 +27,8 @@ export type Member = {
 export type HouseholdErrorReason =
   | 'household_name_invalid'
   | 'already_in_household'
-  | 'invalid_invite_code';
+  | 'invalid_invite_code'
+  | 'display_name_invalid';
 
 export class HouseholdError extends Error {
   constructor(readonly reason: HouseholdErrorReason) {
@@ -38,6 +41,7 @@ const reasons: readonly HouseholdErrorReason[] = [
   'household_name_invalid',
   'already_in_household',
   'invalid_invite_code',
+  'display_name_invalid',
 ];
 
 function fail(error: { message: string }): never {
@@ -83,8 +87,44 @@ export async function getMyHousehold(
     .order('joined_at');
   if (membersError) fail(membersError);
 
+  const { data: profiles, error: profilesError } = await client
+    .from('profiles')
+    .select('user_id, display_name')
+    .in(
+      'user_id',
+      members.map((m) => m.user_id),
+    );
+  if (profilesError) fail(profilesError);
+  const displayNames = new Map(profiles.map((p) => [p.user_id, p.display_name]));
+
   return {
     household: toHousehold(household),
-    members: members.map((m) => ({ id: m.user_id, email: m.email, joinedAt: m.joined_at })),
+    members: members.map((m) => ({
+      id: m.user_id,
+      email: m.email,
+      displayName: displayNames.get(m.user_id) ?? null,
+      joinedAt: m.joined_at,
+    })),
   };
+}
+
+/** The signed-in person's display name, or null if they haven't chosen one yet. */
+export async function getMyDisplayName(client: Client): Promise<string | null> {
+  const { data: auth } = await client.auth.getSession();
+  const me = auth.session?.user.id;
+  if (!me) return null;
+  const { data, error } = await client
+    .from('profiles')
+    .select('display_name')
+    .eq('user_id', me)
+    .maybeSingle();
+  if (error) fail(error);
+  return data?.display_name ?? null;
+}
+
+/** Sets or changes the signed-in person's display name (trimmed, 1 to 40 characters). */
+export async function setMyDisplayName(client: Client, displayName: string): Promise<string> {
+  const { data, error } = await client.rpc('set_display_name', { display_name: displayName });
+  if (error) fail(error);
+  return data;
 }
