@@ -131,6 +131,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"reminder_snoozes": {
+                  Row: {
+                    "member_id": string,"plant_id": string,"through": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "member_id": string,"plant_id": string,"through": string
+                  }
+                  Update: {
+                    "member_id"?: string,"plant_id"?: string,"through"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reminder_snoozes_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["user_id"]
+    },{
+      foreignKeyName: "reminder_snoozes_plant_id_fkey"
+      columns: ["plant_id"]
+isOneToOne: false
+      referencedRelation: "plants"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"reminders_sent": {
                   Row: {
                     "day": string,"member_id": string,"plant_id": string,"sent_at": string
@@ -299,6 +325,11 @@ isOneToOne: false
 "release_reminders":
 { Args: { "reminders": Json }; Returns: undefined
                            },
+"reminder_job_snoozes":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "member_id": string,"plant_id": string,"through": string
+            }[]
+                           },
 "reminder_job_state":
 { Args: Record<PropertyKey, never>; Returns: {
               "household_id": string,"members": Json,"plants": Json,"winter": Json
@@ -345,6 +376,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"snooze_reminder":
+{ Args: { "plant_id": string,"through": string }; Returns: undefined
+                           },
 "undo_watering":
 { Args: { "watering_id": string }; Returns: undefined
                            }

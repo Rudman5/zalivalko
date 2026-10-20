@@ -25,7 +25,12 @@ const CATEGORY_ID = 'reminder';
 // Loosely typed so that both a typed (Node) and an untyped (Deno) client fit.
 export type RemindersDatabase = {
   rpc(
-    fn: 'reminder_job_state' | 'claim_reminders' | 'release_reminders' | 'forget_devices',
+    fn:
+      | 'reminder_job_state'
+      | 'reminder_job_snoozes'
+      | 'claim_reminders'
+      | 'release_reminders'
+      | 'forget_devices',
     // deno-lint-ignore no-explicit-any
     args?: any,
   ): PromiseLike<{ data: unknown; error: { message: string } | null }>;
@@ -64,12 +69,20 @@ type HouseholdState = {
 /** Sends what is due; returns how many Reminders reached at least one device. */
 export async function sendReminders({ db, push, now }: SendOptions): Promise<{ sent: number }> {
   const households = (await call(db, 'reminder_job_state')) as HouseholdState[];
+  const snoozes = Map.groupBy(
+    (await call(db, 'reminder_job_snoozes')) as { member_id: string; plant_id: string; through: string }[],
+    (s) => s.member_id,
+  );
 
   const planned: { reminder: Reminder<Plant>; devices: string[] }[] = [];
   for (const state of households) {
     const plants = state.plants.filter((p): p is Plant => p.lastWateredAt !== null);
     const devices = new Map(state.members.map((m) => [m.id, m.devices]));
-    for (const reminder of reminderPlan({ now, winter: state.winter, plants, members: state.members })) {
+    const members = state.members.map((m) => ({
+      ...m,
+      snoozes: (snoozes.get(m.id) ?? []).map((s) => ({ plantId: s.plant_id, through: s.through })),
+    }));
+    for (const reminder of reminderPlan({ now, winter: state.winter, plants, members })) {
       planned.push({ reminder, devices: devices.get(reminder.memberId) ?? [] });
     }
   }
