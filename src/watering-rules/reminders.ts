@@ -9,6 +9,12 @@ export type ReminderPlant = {
   intervals: WateringIntervals;
 };
 
+/**
+ * How a Member gets their Reminders: one per due Plant (the default), or a single daily digest
+ * listing them all.
+ */
+export type ReminderStyle = 'plant' | 'digest';
+
 /** A Member's Reminder settings, and what they have already been sent. */
 export type ReminderMember = {
   id: string;
@@ -27,18 +33,37 @@ export type ReminderMember = {
    * including `through` (`YYYY-MM-DD`), so the next one comes at their Reminder time after it.
    */
   snoozes?: readonly { plantId: string; through: string }[];
+  /** Per-Plant Reminders when left out. */
+  reminderStyle?: ReminderStyle;
 };
 
-/** One Reminder to deliver to a Member now: a Plant that is due. */
-export type Reminder<P extends ReminderPlant = ReminderPlant> = {
-  kind: 'plant';
-  memberId: string;
+/** A Plant that is due or overdue on a Member's calendar day. */
+export type DuePlant<P extends ReminderPlant = ReminderPlant> = {
   plant: P;
-  /** The Member's calendar day (`YYYY-MM-DD`) it is sent on, for recording it as sent. */
-  day: string;
   dueDate: string;
   status: Exclude<DueStatus, { kind: 'upcoming' }>;
 };
+
+/** A per-Plant Reminder to deliver to a Member now: a Plant that is due. */
+export type PlantReminder<P extends ReminderPlant = ReminderPlant> = DuePlant<P> & {
+  kind: 'plant';
+  memberId: string;
+  /** The Member's calendar day (`YYYY-MM-DD`) it is sent on, for recording it as sent. */
+  day: string;
+};
+
+/** A digest to deliver to a Member now: every due Plant they haven't been reminded of today. */
+export type DigestReminder<P extends ReminderPlant = ReminderPlant> = {
+  kind: 'digest';
+  memberId: string;
+  /** The Member's calendar day (`YYYY-MM-DD`) it is sent on, for recording its Plants as sent. */
+  day: string;
+  /** At least one. */
+  plants: DuePlant<P>[];
+};
+
+/** One Reminder to deliver to a Member now. */
+export type Reminder<P extends ReminderPlant = ReminderPlant> = PlantReminder<P> | DigestReminder<P>;
 
 /**
  * The Reminders to deliver right now, for one Household. Once a Member's Reminder time has come
@@ -46,6 +71,8 @@ export type Reminder<P extends ReminderPlant = ReminderPlant> = {
  * already sent to them that day or they snoozed it (Tomorrow) through that day. An unwatered
  * Plant is so reminded again every day. A Member gets no Reminders for the Plants they have
  * Muted, and none at all while they have paused them.
+ * A Member who chose the digest gets those Plants in one digest instead, at most one per run;
+ * its Plants count as sent to them, each on its own, just like per-Plant Reminders.
  * Members come in the given order, and each Member's Plants in the given order.
  */
 export function reminderPlan<P extends ReminderPlant>(input: {
@@ -63,13 +90,19 @@ export function reminderPlan<P extends ReminderPlant>(input: {
     const skipped = new Set(member.sent.filter((s) => s.day === day).map((s) => s.plantId));
     for (const plantId of member.mutedPlantIds ?? []) skipped.add(plantId);
     for (const snooze of member.snoozes ?? []) if (day <= snooze.through) skipped.add(snooze.plantId);
+    const duePlants: DuePlant<P>[] = [];
     for (const plant of input.plants) {
       if (skipped.has(plant.id)) continue;
       const lastWateredOn = localDayAndTime(new Date(plant.lastWateredAt), member.timeZone).day;
       const due = dueDate(lastWateredOn, plant.intervals, input.winter);
       const status = dueStatus(due, day);
       if (status.kind === 'upcoming') continue;
-      reminders.push({ kind: 'plant', memberId: member.id, plant, day, dueDate: due, status });
+      duePlants.push({ plant, dueDate: due, status });
+    }
+    if (member.reminderStyle === 'digest') {
+      if (duePlants.length > 0) reminders.push({ kind: 'digest', memberId: member.id, day, plants: duePlants });
+    } else {
+      for (const due of duePlants) reminders.push({ kind: 'plant', memberId: member.id, day, ...due });
     }
   }
   return reminders;

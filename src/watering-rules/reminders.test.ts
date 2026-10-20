@@ -19,12 +19,10 @@ const basil: ReminderPlant = {
 };
 
 function plan(now: string, members: ReminderMember[] = [ana], plants: ReminderPlant[] = [monstera, basil]) {
-  return reminderPlan({ now, winter: DEFAULT_WINTER, plants, members }).map((r) => ({
-    member: r.memberId,
-    plant: r.plant.id,
-    day: r.day,
-    status: r.status,
-  }));
+  return reminderPlan({ now, winter: DEFAULT_WINTER, plants, members }).map((r) => {
+    if (r.kind !== 'plant') throw new Error(`expected a per-Plant Reminder, got a ${r.kind}`);
+    return { member: r.memberId, plant: r.plant.id, day: r.day, status: r.status };
+  });
 }
 
 describe('reminderPlan', () => {
@@ -171,5 +169,75 @@ describe('reminderPlan with Mutes and paused Reminders', () => {
     const anaBack = { ...ana, paused: false };
 
     expect(plan(onTheDueDay, [anaBack]).map((r) => r.plant)).toEqual(['monstera', 'basil']);
+  });
+});
+
+describe('reminderPlan for a Member who chose the digest', () => {
+  const anaDigest: ReminderMember = { ...ana, reminderStyle: 'digest' };
+  const onTheDueDay = '2026-10-28T18:00:00Z'; // Monstera overdue by 1 day, Basil due today
+
+  function digests(now: string, members: ReminderMember[], plants: ReminderPlant[] = [monstera, basil]) {
+    return reminderPlan({ now, winter: DEFAULT_WINTER, plants, members }).map((r) =>
+      r.kind === 'digest'
+        ? { member: r.memberId, day: r.day, digest: r.plants.map((p) => [p.plant.id, p.status]) }
+        : { member: r.memberId, plant: r.plant.id },
+    );
+  }
+
+  it('sends one digest listing every due Plant instead of a Reminder for each', () => {
+    expect(digests(onTheDueDay, [anaDigest])).toEqual([
+      {
+        member: 'ana',
+        day: '2026-10-28',
+        digest: [
+          ['monstera', { kind: 'overdue', days: 1 }],
+          ['basil', { kind: 'today' }],
+        ],
+      },
+    ]);
+  });
+
+  it('keeps per-Plant Reminders for the other Members, as by default', () => {
+    const bor: ReminderMember = { id: 'bor', reminderTime: '19:00', timeZone: 'Europe/Ljubljana', sent: [] };
+
+    expect(digests(onTheDueDay, [anaDigest, bor])).toEqual([
+      expect.objectContaining({ member: 'ana', digest: expect.any(Array) }),
+      { member: 'bor', plant: 'monstera' },
+      { member: 'bor', plant: 'basil' },
+    ]);
+  });
+
+  it('sends no digest when no Plant is due, or before the Reminder time', () => {
+    expect(digests(onTheDueDay, [anaDigest], [{ ...monstera, lastWateredAt: '2026-10-28T07:00:00Z' }])).toEqual([]);
+    expect(digests('2026-10-28T17:59:00Z', [anaDigest])).toEqual([]);
+  });
+
+  it('leaves out the Plants the Member muted or snoozed', () => {
+    const muted = { ...anaDigest, mutedPlantIds: ['monstera'] };
+    const snoozed = { ...anaDigest, snoozes: [{ plantId: 'basil', through: '2026-10-28' }] };
+
+    expect(digests(onTheDueDay, [muted]).map((r) => r.digest)).toEqual([[['basil', { kind: 'today' }]]]);
+    expect(digests(onTheDueDay, [snoozed]).map((r) => r.digest)).toEqual([
+      [['monstera', { kind: 'overdue', days: 1 }]],
+    ]);
+    expect(digests(onTheDueDay, [{ ...muted, mutedPlantIds: ['monstera', 'basil'] }])).toEqual([]);
+  });
+
+  it('sends nothing while the Member has paused their Reminders', () => {
+    expect(digests(onTheDueDay, [{ ...anaDigest, paused: true }])).toEqual([]);
+  });
+
+  it('is sent once a day: Plants already in today’s digest are not sent again', () => {
+    const digested = {
+      ...anaDigest,
+      sent: [
+        { plantId: 'monstera', day: '2026-10-28' },
+        { plantId: 'basil', day: '2026-10-28' },
+      ],
+    };
+
+    expect(digests('2026-10-28T20:00:00Z', [digested])).toEqual([]);
+    // Still unwatered the next evening: a new digest.
+    expect(digests('2026-10-29T18:00:00Z', [digested]).map((r) => r.digest?.length)).toEqual([2]);
   });
 });
