@@ -10,4 +10,11 @@ export {
   type DueStatus,
   type WateringIntervals,
 } from './due.ts';
-export { AGENDA_GROUPS, agendaGroup, type AgendaGroup } from './agenda.ts';
+export {
+  agenda,
+  AGENDA_GROUPS,
+  agendaGroup,
+  type AgendaEntry,
+  type AgendaGroup,
+  type AgendaPlant,
+} from './agenda.ts';
