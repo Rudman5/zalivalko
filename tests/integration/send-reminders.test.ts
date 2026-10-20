@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createHousehold, joinHousehold, setWinter } from '../../src/data/households.ts';
+import { setPlantMuted, setRemindersPaused } from '../../src/data/mutes.ts';
 import { createPlant } from '../../src/data/plants.ts';
 import { listMyDevices, registerDevice, setMyReminderSettings } from '../../src/data/reminders.ts';
 import { createRoom } from '../../src/data/rooms.ts';
@@ -185,6 +186,37 @@ describe('the send-reminders job', () => {
     await run(dueDayEvening);
 
     expect(await listMyDevices(ana.client)).toEqual([{ token: 'ExponentPushToken[ana-phone]', platform: 'android' }]);
+  });
+});
+
+describe('the send-reminders job with Mutes and paused Reminders', () => {
+  async function bothWithPhones() {
+    const flat = await flatWithAFernDue();
+    await registerDevice(flat.ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    await registerDevice(flat.bor.client, { token: 'ExponentPushToken[bor-phone]', platform: 'android' });
+    return flat;
+  }
+
+  it('does not remind a Member of a Plant they Muted, but still reminds the others', async () => {
+    const { bor, fern } = await bothWithPhones();
+    await setPlantMuted(bor.client, fern.id, true);
+
+    await run(dueDayEvening);
+
+    expect(received.map((m) => m.to)).toEqual(['ExponentPushToken[ana-phone]']);
+  });
+
+  it('sends nothing to a Member who paused their Reminders until they resume', async () => {
+    const { ana } = await bothWithPhones();
+    await setRemindersPaused(ana.client, true);
+
+    await run(dueDayEvening);
+    expect(received.map((m) => m.to)).toEqual(['ExponentPushToken[bor-phone]']);
+
+    await setRemindersPaused(ana.client, false);
+    received = [];
+    await run(nextEvening);
+    expect(received.map((m) => m.to).sort()).toEqual(['ExponentPushToken[ana-phone]', 'ExponentPushToken[bor-phone]']);
   });
 });
 
