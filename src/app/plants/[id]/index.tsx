@@ -6,6 +6,7 @@ import { Alert, StyleSheet, View } from 'react-native';
 import { useLiveData } from '@/components/live';
 import { usePhotoUrls } from '@/components/photos';
 import { describeDueStatus, PlantThumb } from '@/components/plants';
+import { PlantNetCredit, SpeciesName } from '@/components/species';
 import { Body, Button, Card, ErrorText, Heading, Row, Screen, TextButton, Title } from '@/components/ui';
 import { describeWatering, useWateringActions, wateredAgo, wateredByName } from '@/components/watering';
 import { deletePlant, getPlant, PlantError, type Plant } from '@/data/plants';
@@ -141,6 +142,13 @@ export default function PlantScreen() {
         </View>
         {plant.description ? <Body>{plant.description}</Body> : null}
         <Card>
+          {plant.species ? (
+            <>
+              <Heading>{t.species}</Heading>
+              <SpeciesName species={plant.species} />
+              <PlantNetCredit />
+            </>
+          ) : null}
           <Heading>{t.room}</Heading>
           <Body>{roomName}</Body>
           {due ? (
