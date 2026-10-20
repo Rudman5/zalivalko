@@ -59,14 +59,14 @@ isOneToOne: false
                   ]
                 },"plants": {
                   Row: {
-                    "created_at": string,"description": string,"household_id": string,"id": string,"name": string,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
+                    "created_at": string,"description": string,"household_id": string,"id": string,"name": string,"photo_path": string | null,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name": string,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
+                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name": string,"photo_path"?: string | null,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name"?: string,"room_id"?: string,"summer_interval_days"?: number,"winter_interval_days"?: number
+                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name"?: string,"photo_path"?: string | null,"room_id"?: string,"summer_interval_days"?: number,"winter_interval_days"?: number
                   }
                   Relationships: [
                     {

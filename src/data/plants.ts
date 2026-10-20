@@ -19,6 +19,15 @@ export type Plant = {
   winterIntervalDays: number;
   /** The most recent Watering. Every Plant gets one when it is added. */
   lastWatering: Watering | null;
+  /** Where its photo is stored, if it has one. Show it with `photoUrls`. */
+  photoPath: string | null;
+};
+
+/** A picture to store as a Plant's photo. */
+export type Photo = {
+  bytes: ArrayBuffer;
+  /** image/jpeg, image/png or image/webp. */
+  contentType: string;
 };
 
 /** What a Member fills in when adding or editing a Plant. */
@@ -65,7 +74,7 @@ function fail(error: PostgrestError): never {
 }
 
 const plantColumns =
-  'id, room_id, name, description, summer_interval_days, winter_interval_days, waterings(watered_at, member_id)';
+  'id, room_id, name, description, summer_interval_days, winter_interval_days, photo_path, waterings(watered_at, member_id)';
 
 type PlantRow = {
   id: string;
@@ -74,6 +83,7 @@ type PlantRow = {
   description: string;
   summer_interval_days: number;
   winter_interval_days: number;
+  photo_path: string | null;
   waterings: { watered_at: string; member_id: string | null }[];
 };
 
@@ -87,6 +97,7 @@ function toPlant(row: PlantRow): Plant {
     summerIntervalDays: row.summer_interval_days,
     winterIntervalDays: row.winter_interval_days,
     lastWatering: last ? { wateredAt: new Date(last.watered_at).toISOString(), memberId: last.member_id } : null,
+    photoPath: row.photo_path,
   };
 }
 
@@ -151,8 +162,77 @@ export async function updatePlant(client: Client, plantId: string, details: Plan
   return getPlant(client, plantId);
 }
 
-/** Deletes a Plant and its Waterings. The app asks the Member to confirm first. */
+/**
+ * Deletes a Plant with its Waterings and photo. The app asks the Member to confirm first.
+ */
 export async function deletePlant(client: Client, plantId: string): Promise<void> {
-  const { error } = await client.from('plants').delete().eq('id', plantId).select('id').single();
+  const { data, error } = await client
+    .from('plants')
+    .delete()
+    .eq('id', plantId)
+    .select('photo_path')
+    .single();
   if (error) fail(error);
+  if (data.photo_path) await removePhoto(client, data.photo_path);
+}
+
+const PHOTOS_BUCKET = 'plant-photos';
+
+const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+/**
+ * Stores `photo` as the Plant's photo, replacing and removing any photo it had. Each photo
+ * gets a new path, so a cached picture of the old photo is never shown for the new one.
+ */
+export async function setPlantPhoto(client: Client, plantId: string, photo: Photo): Promise<Plant> {
+  const { data: plant, error } = await client
+    .from('plants')
+    .select('household_id, photo_path')
+    .eq('id', plantId)
+    .single();
+  if (error) fail(error);
+
+  const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const path = `${plant.household_id}/${plantId}/${unique}.${extensions[photo.contentType] ?? 'jpg'}`;
+  const photos = client.storage.from(PHOTOS_BUCKET);
+  const upload = await photos.upload(path, photo.bytes, { contentType: photo.contentType });
+  if (upload.error) throw new Error(upload.error.message);
+
+  const { error: updateError } = await client
+    .from('plants')
+    .update({ photo_path: path })
+    .eq('id', plantId)
+    .select('id')
+    .single();
+  if (updateError) {
+    await removePhoto(client, path);
+    fail(updateError);
+  }
+  if (plant.photo_path) await removePhoto(client, plant.photo_path);
+  return getPlant(client, plantId);
+}
+
+// The Plant no longer points at the photo, so if removing it fails it is an orphan only the
+// Household can read, not a leak. Not worth failing the Member's action over.
+async function removePhoto(client: Client, path: string): Promise<void> {
+  const { error } = await client.storage.from(PHOTOS_BUCKET).remove([path]);
+  if (error) console.warn(`Couldn't remove photo ${path}`, error);
+}
+
+/**
+ * Short-lived URLs to show photos, by photo path, in one request. A path the Member may not
+ * read, or that is gone, maps to null.
+ */
+export async function photoUrls(
+  client: Client,
+  paths: string[],
+): Promise<Record<string, string | null>> {
+  if (paths.length === 0) return {};
+  const { data, error } = await client.storage.from(PHOTOS_BUCKET).createSignedUrls(paths, 60 * 60);
+  if (error) throw new Error(error.message);
+  const urls: Record<string, string | null> = Object.fromEntries(paths.map((p) => [p, null]));
+  for (const signed of data) {
+    if (signed.path && !signed.error && signed.signedUrl) urls[signed.path] = signed.signedUrl;
+  }
+  return urls;
 }
