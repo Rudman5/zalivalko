@@ -18,6 +18,10 @@ export type ReminderMember = {
   timeZone: string;
   /** The Reminders already sent to them: which Plant, on which of their calendar days. */
   sent: readonly { plantId: string; day: string }[];
+  /** The Plants this Member has Muted: they get no Reminders for them. */
+  mutedPlantIds?: readonly string[];
+  /** Whether they have paused all their Reminders (e.g. on holiday). */
+  paused?: boolean;
 };
 
 /** One Reminder to deliver to a Member now: a Plant that is due. */
@@ -34,7 +38,8 @@ export type Reminder<P extends ReminderPlant = ReminderPlant> = {
 /**
  * The Reminders to deliver right now, for one Household. Once a Member's Reminder time has come
  * on their calendar day, they get one Reminder per Plant that is due or overdue, unless it was
- * already sent to them that day. An unwatered Plant is so reminded again every day.
+ * already sent to them that day. An unwatered Plant is so reminded again every day. A Member
+ * gets no Reminders for the Plants they have Muted, and none at all while they have paused them.
  * Members come in the given order, and each Member's Plants in the given order.
  */
 export function reminderPlan<P extends ReminderPlant>(input: {
@@ -46,11 +51,13 @@ export function reminderPlan<P extends ReminderPlant>(input: {
   const now = new Date(input.now);
   const reminders: Reminder<P>[] = [];
   for (const member of input.members) {
+    if (member.paused) continue;
     const { day, time } = localDayAndTime(now, member.timeZone);
     if (time < member.reminderTime) continue;
     const alreadySent = new Set(member.sent.filter((s) => s.day === day).map((s) => s.plantId));
+    const muted = new Set(member.mutedPlantIds);
     for (const plant of input.plants) {
-      if (alreadySent.has(plant.id)) continue;
+      if (alreadySent.has(plant.id) || muted.has(plant.id)) continue;
       const lastWateredOn = localDayAndTime(new Date(plant.lastWateredAt), member.timeZone).day;
       const due = dueDate(lastWateredOn, plant.intervals, input.winter);
       const status = dueStatus(due, day);
