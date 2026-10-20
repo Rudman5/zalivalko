@@ -65,6 +65,11 @@ function toHousehold(row: HouseholdRow): Household {
   return { id: row.id, name: row.name, inviteCode: row.invite_code, creatorId: row.created_by };
 }
 
+/** An invite code as Members read it out: grouped in fours, e.g. `ABCD-EFGH`. */
+export function formatInviteCode(inviteCode: string): string {
+  return inviteCode.match(/.{1,4}/g)?.join('-') ?? inviteCode;
+}
+
 /** Creates a Household with the signed-in person as its first Member. */
 export async function createHousehold(client: Client, name: string): Promise<Household> {
   const { data, error } = await client.rpc('create_household', { name });

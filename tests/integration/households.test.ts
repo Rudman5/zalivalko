@@ -1,18 +1,24 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createHousehold, getMyHousehold, HouseholdError, joinHousehold } from '../../src/data/households.ts';
+import {
+  createHousehold,
+  formatInviteCode,
+  getMyHousehold,
+  HouseholdError,
+  joinHousehold,
+} from '../../src/data/households.ts';
 import { resetData, signInAsNewPerson } from './helpers.ts';
 
 beforeEach(resetData);
 
 describe('creating a Household', () => {
-  it('makes the creator its first Member and gives it a short invite code', async () => {
+  it('makes the creator its first Member and gives it an 8-character invite code', async () => {
     const ana = await signInAsNewPerson();
 
     const created = await createHousehold(ana.client, '  Flat on Trubarjeva  ');
 
     expect(created.name).toBe('Flat on Trubarjeva');
-    expect(created.inviteCode).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    expect(created.inviteCode).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
     const mine = await getMyHousehold(ana.client);
     expect(mine?.household).toEqual(created);
     expect(mine?.members.map((m) => m.id)).toEqual([ana.id]);
@@ -34,8 +40,9 @@ describe('joining a Household by invite code', () => {
     const household = await createHousehold(ana.client, 'Flat');
     const bor = await signInAsNewPerson();
 
-    // Typed by hand: lower case, with a space in the middle.
-    const typed = `${household.inviteCode.slice(0, 3)} ${household.inviteCode.slice(3)}`.toLowerCase();
+    // Typed by hand as Settings shows it, grouped with a dash, but in lower case.
+    const typed = formatInviteCode(household.inviteCode).toLowerCase();
+    expect(typed).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}$/);
     const joined = await joinHousehold(bor.client, typed);
 
     expect(joined).toEqual(household);
@@ -50,7 +57,7 @@ describe('joining a Household by invite code', () => {
     const ana = await signInAsNewPerson();
     const household = await createHousehold(ana.client, 'Flat');
     const bor = await signInAsNewPerson();
-    const wrongCode = household.inviteCode === 'AAAAAA' ? 'BBBBBB' : 'AAAAAA';
+    const wrongCode = household.inviteCode === 'AAAAAAAA' ? 'BBBBBBBB' : 'AAAAAAAA';
 
     await expect(joinHousehold(bor.client, wrongCode)).rejects.toEqual(
       new HouseholdError('invalid_invite_code'),
@@ -59,6 +66,14 @@ describe('joining a Household by invite code', () => {
       new HouseholdError('invalid_invite_code'),
     );
     expect(await getMyHousehold(bor.client)).toBeNull();
+  });
+
+  it('accepts the invite code without the dash too', async () => {
+    const ana = await signInAsNewPerson();
+    const household = await createHousehold(ana.client, 'Flat');
+    const bor = await signInAsNewPerson();
+
+    expect(await joinHousehold(bor.client, household.inviteCode.toLowerCase())).toEqual(household);
   });
 });
 

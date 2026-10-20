@@ -38,10 +38,10 @@ export const strings = {
     title: 'Join a Household',
     body: 'Ask a Member for the invite code. They can find it in Settings.',
     codeLabel: 'Invite code',
-    codePlaceholder: 'ABC123',
+    codePlaceholder: 'ABCD-EFGH',
     join: 'Join Household',
     back: 'Back',
-    codeRequired: 'Enter the 6-character invite code.',
+    codeRequired: 'Enter the 8-character invite code.',
     invalidCode: "No Household has that invite code. Check it with a Member and try again.",
   },
   chooseName: {
