@@ -3,9 +3,12 @@ import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
 import { describeDueStatus, PlantThumb } from '@/components/plants';
-import { Body, Button, Card, ErrorText, Heading, Screen, Title } from '@/components/ui';
+import { Body, Button, Card, ErrorText, Heading, Row, Screen, TextButton, Title } from '@/components/ui';
+import { describeWatering, useWateringActions, wateredAgo, wateredByName } from '@/components/watering';
 import { deletePlant, getPlant, PlantError, type Plant } from '@/data/plants';
 import { listRooms } from '@/data/rooms';
+import { listWaterings, type Watering } from '@/data/waterings';
+import { useMyHousehold } from '@/households/my-household';
 import { formatDay, localDay, today } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
@@ -13,23 +16,34 @@ import { DEFAULT_WINTER, dueDate, dueStatus } from '@/watering-rules';
 
 const t = strings.plant;
 
-/** One Plant: its details and when it's due, with edit and delete. */
+/** One Plant: its details, when it's due and its recent Waterings, with Watered, edit and delete. */
 export default function PlantScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [loaded, setLoaded] = useState<{ plant: Plant; roomName: string } | null>(null);
+  const { members, refresh: refreshHousehold } = useMyHousehold();
+  const [loaded, setLoaded] = useState<{ plant: Plant; roomName: string; history: Watering[] } | null>(
+    null,
+  );
   const [failure, setFailure] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
+    // Members who joined since can have watered: pick up their names.
+    refreshHousehold();
     try {
-      const [plant, rooms] = await Promise.all([getPlant(supabase, id), listRooms(supabase)]);
-      setLoaded({ plant, roomName: rooms.find((r) => r.id === plant.roomId)?.name ?? '' });
+      const [plant, rooms, history] = await Promise.all([
+        getPlant(supabase, id),
+        listRooms(supabase),
+        listWaterings(supabase, id),
+      ]);
+      setLoaded({ plant, roomName: rooms.find((r) => r.id === plant.roomId)?.name ?? '', history });
       setFailure(null);
     } catch (e) {
       setLoaded(null);
       setFailure(e instanceof PlantError && e.reason === 'plant_not_found' ? t.gone : t.loadFailed);
     }
-  }, [id]);
+  }, [id, refreshHousehold]);
+
+  const { busyPlantId, water, undo, toast } = useWateringActions(load);
 
   // Show edits made on the edit screen, or by other Members, when coming back.
   useFocusEffect(
@@ -37,6 +51,16 @@ export default function PlantScreen() {
       load();
     }, [load]),
   );
+
+  // Undoing an older Watering is a bigger step than Not watered, so ask first.
+  function confirmUndo(plantId: string, watering: Watering) {
+    const who = wateredByName(members, watering.memberId);
+    const when = wateredAgo(watering);
+    Alert.alert(t.confirmUndoTitle, t.confirmUndoBody(who, when), [
+      { text: t.cancel, style: 'cancel' },
+      { text: t.confirmUndo, style: 'destructive', onPress: () => undo(plantId, watering.id) },
+    ]);
+  }
 
   function confirmDelete(plant: Plant) {
     Alert.alert(t.confirmDeleteTitle(plant.name), t.confirmDeleteBody, [
@@ -69,7 +93,12 @@ export default function PlantScreen() {
   }
   if (!loaded) return <Screen>{null}</Screen>;
 
-  const { plant, roomName } = loaded;
+  const { plant, roomName, history } = loaded;
+  const { lastWatering, previousWatering } = plant;
+  // The latest Watering can be undone unless it's the only one.
+  const undoable = lastWatering !== null && previousWatering !== null;
+  const wateredToday = undoable && localDay(new Date(lastWatering.wateredAt)) === today();
+  const busy = busyPlantId === plant.id;
   const lastWateredOn = plant.lastWatering ? localDay(new Date(plant.lastWatering.wateredAt)) : null;
   const due = lastWateredOn
     ? dueDate(
@@ -80,44 +109,86 @@ export default function PlantScreen() {
     : null;
 
   return (
-    <Screen>
-      <View style={styles.hero}>
-        <PlantThumb name={plant.name} size={88} />
-        <View style={styles.heroText}>
-          <Title>{plant.name}</Title>
-          {due ? <Body muted>{describeDueStatus(dueStatus(due, today()))}</Body> : null}
+    <View style={styles.fill}>
+      <Screen>
+        <View style={styles.hero}>
+          <PlantThumb name={plant.name} size={88} />
+          <View style={styles.heroText}>
+            <Title>{plant.name}</Title>
+            {due ? <Body muted>{describeDueStatus(dueStatus(due, today()))}</Body> : null}
+          </View>
         </View>
-      </View>
-      {plant.description ? <Body>{plant.description}</Body> : null}
-      <Card>
-        <Heading>{t.room}</Heading>
-        <Body>{roomName}</Body>
-        {due ? (
-          <>
-            <Heading>{t.dueDate}</Heading>
-            <Body>{formatDay(due)}</Body>
-          </>
+        {plant.description ? <Body>{plant.description}</Body> : null}
+        <Card>
+          <Heading>{t.room}</Heading>
+          <Body>{roomName}</Body>
+          {due ? (
+            <>
+              <Heading>{t.dueDate}</Heading>
+              <Body>{formatDay(due)}</Body>
+            </>
+          ) : null}
+          {lastWatering && lastWateredOn ? (
+            <>
+              <Heading>{t.lastWatered}</Heading>
+              <Body>{describeWatering(members, lastWatering)}</Body>
+              <Body muted>{formatDay(lastWateredOn)}</Body>
+            </>
+          ) : null}
+          <Heading>{t.interval}</Heading>
+          <Body>{t.intervals(plant.summerIntervalDays, plant.winterIntervalDays)}</Body>
+        </Card>
+        {wateredToday ? (
+          <Button
+            title={strings.watering.notWatered}
+            variant="secondary"
+            busy={busy}
+            onPress={() => undo(plant.id, lastWatering.id)}
+          />
+        ) : (
+          <Button title={strings.watering.watered} busy={busy} onPress={() => water(plant)} />
+        )}
+        {history.length > 0 ? (
+          <Card>
+            <Heading>{t.history}</Heading>
+            {history.map((watering, i) => {
+              const who = wateredByName(members, watering.memberId);
+              const when = wateredAgo(watering);
+              return (
+                <Row key={watering.id}>
+                  <View style={styles.historyText}>
+                    <Body>{who}</Body>
+                    <Body muted>
+                      {when} · {formatDay(localDay(new Date(watering.wateredAt)))}
+                    </Body>
+                  </View>
+                  {i === 0 && undoable && watering.id === lastWatering.id && !busy ? (
+                    <TextButton
+                      title={t.undoLatest}
+                      accessibilityLabel={t.undoLatestLabel(who, when)}
+                      onPress={() => confirmUndo(plant.id, watering)}
+                    />
+                  ) : null}
+                </Row>
+              );
+            })}
+          </Card>
         ) : null}
-        {lastWateredOn ? (
-          <>
-            <Heading>{t.lastWatered}</Heading>
-            <Body>{formatDay(lastWateredOn)}</Body>
-          </>
-        ) : null}
-        <Heading>{t.interval}</Heading>
-        <Body>{t.intervals(plant.summerIntervalDays, plant.winterIntervalDays)}</Body>
-      </Card>
-      <Button
-        title={t.edit}
-        onPress={() => router.push({ pathname: '/plants/[id]/edit', params: { id: plant.id } })}
-      />
-      <Button title={t.delete} variant="danger" busy={deleting} onPress={() => confirmDelete(plant)} />
-      <Button title={t.back} variant="secondary" onPress={() => router.back()} />
-    </Screen>
+        <Button
+          title={t.edit}
+          onPress={() => router.push({ pathname: '/plants/[id]/edit', params: { id: plant.id } })}
+        />
+        <Button title={t.delete} variant="danger" busy={deleting} onPress={() => confirmDelete(plant)} />
+        <Button title={t.back} variant="secondary" onPress={() => router.back()} />
+      </Screen>
+      {toast}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  historyText: { flex: 1, minWidth: 0 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   heroText: { flex: 1, gap: 4 },
 });
