@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
+import { useLiveData } from '@/components/live';
 import { usePhotoUrls } from '@/components/photos';
 import { describeDueStatus, PlantThumb } from '@/components/plants';
 import { PlantNetCredit, SpeciesName } from '@/components/species';
@@ -15,6 +16,7 @@ import { useMyHousehold } from '@/households/my-household';
 import { formatDay, localDay, today } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
+import { withPending, withPendingHistory } from '@/watering-queue/pending';
 import { DEFAULT_WINTER, dueDate, dueStatus } from '@/watering-rules';
 
 const t = strings.plant;
@@ -22,7 +24,7 @@ const t = strings.plant;
 /** One Plant: its details, when it's due and its recent Waterings, with Watered, edit and delete. */
 export default function PlantScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { members, refresh: refreshHousehold } = useMyHousehold();
+  const { household, members, refresh: refreshHousehold } = useMyHousehold();
   const [loaded, setLoaded] = useState<{ plant: Plant; roomName: string; history: Watering[] } | null>(
     null,
   );
@@ -49,6 +51,8 @@ export default function PlantScreen() {
   }, [id, refreshHousehold]);
 
   const { busyPlantId, water, undo, toast } = useWateringActions(load);
+  // Other Members' changes, and Watered taps not sent yet.
+  const pending = useLiveData(load);
 
   // Show edits made on the edit screen, or by other Members, when coming back.
   useFocusEffect(
@@ -98,7 +102,10 @@ export default function PlantScreen() {
   }
   if (!loaded) return <Screen>{null}</Screen>;
 
-  const { plant, roomName, history } = loaded;
+  const { roomName } = loaded;
+  const [plant] = withPending([loaded.plant], pending);
+  const history = withPendingHistory(plant.id, loaded.history, pending);
+  const notSent = new Set(pending.map((w) => w.id));
   const { lastWatering, previousWatering } = plant;
   // The latest Watering can be undone unless it's the only one.
   const undoable = lastWatering !== null && previousWatering !== null;
@@ -109,7 +116,7 @@ export default function PlantScreen() {
     ? dueDate(
         lastWateredOn,
         { summer: plant.summerIntervalDays, winter: plant.winterIntervalDays },
-        DEFAULT_WINTER,
+        household?.winter ?? DEFAULT_WINTER,
       )
     : null;
 
@@ -183,6 +190,7 @@ export default function PlantScreen() {
                     <Body muted>
                       {when} · {formatDay(localDay(new Date(watering.wateredAt)))}
                     </Body>
+                    {notSent.has(watering.id) ? <Body muted>{strings.watering.notSentYet}</Body> : null}
                   </View>
                   {i === 0 && undoable && watering.id === lastWatering.id && !busy ? (
                     <TextButton

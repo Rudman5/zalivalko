@@ -39,14 +39,14 @@ export type Database = {
                   ]
                 },"households": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"id": string,"invite_code": string,"name": string
+                    "created_at": string,"created_by": string | null,"id": string,"invite_code": string,"name": string,"winter_end_day": number,"winter_end_month": number,"winter_start_day": number,"winter_start_month": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"invite_code": string,"name": string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"invite_code": string,"name": string,"winter_end_day"?: number,"winter_end_month"?: number,"winter_start_day"?: number,"winter_start_month"?: number
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string,"winter_end_day"?: number,"winter_end_month"?: number,"winter_start_day"?: number,"winter_start_month"?: number
                   }
                   Relationships: [
                     
@@ -186,7 +186,11 @@ isOneToOne: false
 "created_by": string | null,
 "id": string,
 "invite_code": string,
-"name": string
+"name": string,
+"winter_end_day": number,
+"winter_end_month": number,
+"winter_start_day": number,
+"winter_start_month": number
             }
                           SetofOptions: {
         from: "*"
@@ -206,7 +210,11 @@ isOneToOne: false
 "created_by": string | null,
 "id": string,
 "invite_code": string,
-"name": string
+"name": string,
+"winter_end_day": number,
+"winter_end_month": number,
+"winter_start_day": number,
+"winter_start_month": number
             }
                           SetofOptions: {
         from: "*"
@@ -217,6 +225,20 @@ isOneToOne: false
 "leave_household":
 { Args: { "delete_household"?: boolean,"member_id": string }; Returns: string
                            },
+"record_watering":
+{ Args: { "plant_id": string,"watered_at": string,"watering_id": string }; Returns: {
+              "household_id": string,
+"id": string,
+"member_id": string | null,
+"plant_id": string,
+"watered_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "waterings"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "remove_member":
 { Args: { "member_id": string }; Returns: undefined
                            },
@@ -237,6 +259,24 @@ isOneToOne: false
 "set_display_name":
 { Args: { "display_name": string }; Returns: string
                            },
+"set_winter":
+{ Args: { "end_day": number,"end_month": number,"start_day": number,"start_month": number }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"id": string,
+"invite_code": string,
+"name": string,
+"winter_end_day": number,
+"winter_end_month": number,
+"winter_start_day": number,
+"winter_start_month": number
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "households"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "undo_watering":
 { Args: { "watering_id": string }; Returns: undefined
                            }
