@@ -66,6 +66,7 @@ export const strings = {
     groups: {
       overdue: 'Overdue',
       today: 'Today',
+      wateredToday: 'Watered today',
       tomorrow: 'Tomorrow',
       thisWeek: 'This week',
       later: 'Later',
