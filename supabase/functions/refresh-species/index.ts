@@ -12,7 +12,7 @@
 // Pl@ntNet's address (for a fake).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-import { PlantNetError, refreshSpeciesList } from './refresh.ts';
+import { PlantNetError, refreshSpeciesList, SpeciesDatabaseError } from './refresh.ts';
 
 const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceRoleKey, {
@@ -32,8 +32,14 @@ Deno.serve(async (req) => {
   try {
     return json(await refreshSpeciesList({ plantnet: { url, apiKey }, db: admin }));
   } catch (e) {
-    console.error('Refreshing the species list failed', e);
-    if (e instanceof PlantNetError) return json({ error: 'plantnet_failed', status: e.status }, 502);
+    // Only errors known to be free of the API key are logged in full; never the raw error,
+    // which could quote the request URL.
+    if (e instanceof PlantNetError) {
+      console.error(`Refreshing the species list failed: ${e.message}`);
+      return json({ error: 'plantnet_failed', status: e.status }, 502);
+    }
+    if (e instanceof SpeciesDatabaseError) console.error(`Refreshing the species list failed: ${e.message}`);
+    else console.error(`Refreshing the species list failed: ${e instanceof Error ? e.name : 'unknown error'}`);
     return json({ error: 'internal' }, 500);
   }
 });

@@ -37,7 +37,8 @@ export class FakePlantNet {
       }
       const page = Number(url.searchParams.get('page') ?? '1');
       const pageSize = Number(url.searchParams.get('pageSize') ?? '100');
-      if (page === fake.failOnPage) return reply(500, { message: 'Internal Server Error' });
+      // Echoes the request, key included, as a careless server might.
+      if (page === fake.failOnPage) return reply(500, { message: `Internal Server Error on ${req.url}` });
       const start = (page - 1) * pageSize;
       reply(200, fake.species.slice(start, start + pageSize));
     });

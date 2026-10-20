@@ -167,6 +167,28 @@ describe('refreshing the species list from Pl@ntNet', () => {
     await expect(failure).rejects.not.toHaveProperty('message', expect.stringContaining('wrong-key'));
   });
 
+  it("doesn't put the key in its errors when Pl@ntNet fails or can't be reached", async () => {
+    plantnet.species = houseplants;
+    plantnet.failOnPage = 1;
+    const failed = await refresh().catch((e: unknown) => e);
+
+    // A port nobody listens on any more.
+    const closed = await FakePlantNet.start();
+    const closedUrl = closed.url;
+    await closed.stop();
+    const unreachable = await refreshSpeciesList({
+      plantnet: { url: closedUrl, apiKey: FakePlantNet.apiKey },
+      db: admin,
+    }).catch((e: unknown) => e);
+
+    expect(failed).toMatchObject({ name: 'PlantNetError', status: 500 });
+    expect(unreachable).toMatchObject({ name: 'PlantNetError', status: 0 });
+    for (const error of [failed, unreachable]) {
+      const logged = [String(error), (error as Error).stack, JSON.stringify(error), String((error as Error).cause)];
+      expect(logged.join('\n')).not.toContain(FakePlantNet.apiKey);
+    }
+  });
+
   it("can't be done by a Member, who can only search", async () => {
     const { client } = await signInAsNewPerson();
 

@@ -24,11 +24,23 @@ export type RefreshOptions = {
   pageSize?: number;
 };
 
-/** Pl@ntNet refused or failed. The previous species list is left as it was. */
+/**
+ * Pl@ntNet refused, failed or couldn't be reached (status 0). The previous species list is
+ * left as it was. Safe to log: the request URL carries the API key, so neither it nor
+ * anything Pl@ntNet or fetch said (which may quote the URL) goes into this error.
+ */
 export class PlantNetError extends Error {
-  constructor(readonly status: number, detail: string) {
-    super(`Pl@ntNet answered ${status}: ${detail}`);
+  constructor(readonly status: number, problem: string) {
+    super(status === 0 ? `Pl@ntNet couldn't be reached: ${problem}` : `Pl@ntNet answered ${status}: ${problem}`);
     this.name = 'PlantNetError';
+  }
+}
+
+/** Saving to the database failed. Its message is the database's, which never sees the key. */
+export class SpeciesDatabaseError extends Error {
+  constructor(fn: string, message: string) {
+    super(`${fn} failed: ${message}`);
+    this.name = 'SpeciesDatabaseError';
   }
 }
 
@@ -72,12 +84,23 @@ async function fetchPage(
     pageSize: String(pageSize),
     page: String(page),
   }).toString();
-  const response = await fetch(url);
-  if (!response.ok) {
-    // The URL carries the API key, so it never goes into the error.
-    throw new PlantNetError(response.status, (await response.text()).slice(0, 200));
+  // fetch's own errors can quote the URL, key included, so they're replaced, not wrapped.
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new PlantNetError(0, 'network error');
   }
-  const body: unknown = await response.json();
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new PlantNetError(response.status, 'request failed');
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new PlantNetError(response.status, 'unreadable answer');
+  }
   if (!Array.isArray(body)) throw new PlantNetError(response.status, 'expected a list of species');
   return (body as PlantNetSpecies[])
     .filter((s) => typeof s.scientificNameWithoutAuthor === 'string')
@@ -91,6 +114,6 @@ async function fetchPage(
 
 async function call(db: SpeciesDatabase, fn: Parameters<SpeciesDatabase['rpc']>[0], args: Record<string, unknown>) {
   const { data, error } = await db.rpc(fn, args);
-  if (error) throw new Error(`${fn} failed: ${error.message}`);
+  if (error) throw new SpeciesDatabaseError(fn, error.message);
   return data as number;
 }
