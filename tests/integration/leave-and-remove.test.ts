@@ -105,15 +105,57 @@ describe('removing a Member', () => {
     expect(await memberIds(bor.client)).toEqual([ana.id, bor.id, cene.id]);
   });
 
-  it('is no longer possible for anyone once the creator has left', async () => {
+});
+
+describe('the creator leaving', () => {
+  it('passes the creator role to the Member who joined longest ago, who can then remove Members', async () => {
+    const { ana, flat, bor, cene } = await flatOfThree();
+
+    await leaveHousehold(ana.client);
+
+    expect((await getMyHousehold(cene.client))?.household.creatorId).toBe(bor.id);
+    await removeMember(bor.client, cene.id);
+    expect(await getMyHousehold(cene.client)).toBeNull();
+    expect(await memberIds(bor.client)).toEqual([bor.id]);
+    expect((await getMyHousehold(bor.client))?.household.id).toBe(flat.id);
+  });
+
+  it('still refuses removing for the other Members, including the old creator if they rejoin', async () => {
     const { ana, flat, bor, cene } = await flatOfThree();
     await leaveHousehold(ana.client);
     await joinHousehold(ana.client, flat.inviteCode);
 
+    await expect(removeMember(cene.client, bor.id)).rejects.toEqual(
+      new HouseholdError('not_household_creator'),
+    );
     await expect(removeMember(ana.client, bor.id)).rejects.toEqual(
       new HouseholdError('not_household_creator'),
     );
     expect(await memberIds(cene.client)).toEqual([bor.id, cene.id, ana.id]);
+  });
+
+  it('breaks a tie between Members who joined at the same moment by the lower Member id', async () => {
+    const { ana, flat, bor, cene } = await flatOfThree();
+    // Joining at exactly the same moment cannot be arranged through the app, so set it directly.
+    const { error } = await admin
+      .from('members')
+      .update({ joined_at: '2026-01-01T00:00:00Z' })
+      .in('user_id', [bor.id, cene.id]);
+    if (error) throw error;
+
+    await leaveHousehold(ana.client);
+
+    const expected = [bor.id, cene.id].sort()[0];
+    expect((await getMyHousehold(bor.client))?.household.creatorId).toBe(expected);
+    expect((await getMyHousehold(bor.client))?.household.id).toBe(flat.id);
+  });
+
+  it('leaves a Member who is not the creator without changing the creator', async () => {
+    const { ana, bor, cene } = await flatOfThree();
+
+    await leaveHousehold(bor.client);
+
+    expect((await getMyHousehold(cene.client))?.household.creatorId).toBe(ana.id);
   });
 });
 

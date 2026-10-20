@@ -224,7 +224,7 @@ export const strings = {
     nameRequired: 'Enter a name of up to 40 characters.',
     members: 'Members',
     you: '(you)',
-    creator: '(created the Household)',
+    creator: '(can remove Members)',
     remove: 'Remove',
     removeTitle: (name: string) => `Remove ${name}?`,
     removeBody: (name: string) =>
