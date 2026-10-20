@@ -32,3 +32,8 @@ export {
   type ReminderMember,
   type ReminderPlant,
 } from './reminders.ts';
+export {
+  careSuggestion,
+  type CareSources,
+  type CareSuggestion,
+} from './care-suggestion.ts';

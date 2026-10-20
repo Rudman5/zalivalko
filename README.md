@@ -62,7 +62,7 @@ Watered taps go through the offline Watering queue (`wateringQueue` in `src/wate
 
 Leaving a Household goes through the `leave-household` Edge Function, because deleting the last Member's Household must also delete its photos, and SQL can't delete Storage objects. Plant photos live in the private `plant-photos` bucket under `<household_id>/`.
 
-Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list, and `send-reminders.test.ts` runs a fake Expo push server.
+Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list, `tests/integration/fake-care-sources.ts` for Perenual and Wikipedia, and `send-reminders.test.ts` runs a fake Expo push server.
 
 Screens, notifications and the camera are checked by hand on an Android phone and tablet.
 
@@ -108,3 +108,25 @@ curl -X POST https://<project-ref>.supabase.co/functions/v1/refresh-species -H "
 Re-run it now and then (monthly is plenty) to pick up changes to Pl@ntNet's list. To schedule it, use pg_cron and pg_net as for the other scheduled functions, with the key kept in Vault.
 
 It answers `200 {species}` with the list's size, `403` without the service key, `502 {error: 'plantnet_failed', status}` when Pl@ntNet refuses or fails, and `503 {error: 'not_configured'}` without `PLANTNET_API_KEY`.
+
+## Care suggestions (Perenual and Wikipedia)
+
+When a Member picks a Species in the Plant form, the app asks the `care-suggestion` Edge Function for a Care suggestion: a summer Watering interval from Perenual's watering benchmark (the middle of its range, e.g. "5-7" days gives 6), a winter one twice as long, and a description from Wikipedia's page summary, shown with its CC BY-SA credit. Fields still empty (or, for a new Plant, at their defaults) are filled in; anything else changes only when the Member taps **Use suggestion**, and **Ignore** puts back what was filled in.
+
+Each Species is looked up once and cached in the `care_suggestions` table, so Perenual's free tier (100 requests a day, care details only for its first 3,000 species) is enough. "No suggestion" is cached too and looked up again after 30 days. A lookup where Perenual or Wikipedia failed is not cached.
+
+Perenual takes its API key in the query string, so it lives only in the function's `PERENUAL_API_KEY` secret. Get a key at https://perenual.com/docs/api (free tier). Locally:
+
+```sh
+echo 'PERENUAL_API_KEY=your-key' >> supabase/functions/.env
+pnpm db:stop && pnpm db:start
+```
+
+On the hosted project:
+
+```sh
+pnpm exec supabase secrets set PERENUAL_API_KEY=your-key
+pnpm exec supabase functions deploy care-suggestion --use-api
+```
+
+`PERENUAL_API_URL` and `WIKIPEDIA_API_URL` point the function at other addresses, such as fakes. It answers `200 {suggestion}` (null when none is available), `400 {error: 'species_invalid'}`, `401` when not signed in, `502 {error: 'lookup_failed'}` when a service failed and nothing was found, and `503 {error: 'not_configured'}` without `PERENUAL_API_KEY`.
