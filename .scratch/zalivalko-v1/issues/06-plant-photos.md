@@ -12,3 +12,5 @@
 - [ ] Deleting a Plant deletes its photo
 - [ ] Camera permission is requested in context, with an explanation
 - [ ] Responsive on phone and tablet
+
+**Handoff from ticket 03:** the private `plant-photos` bucket already exists (created in ticket 03's migration, used by the `leave-household` Edge Function to delete a Household's photos). Don't create it again; add the Member access policies and upload/replace/delete behaviour. Storage objects can't be deleted from SQL, so Plant deletion must remove its photo through the Storage API.
