@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -11,9 +12,32 @@ import { addDays, type DueStatus } from '@/watering-rules';
 
 const leaf = '#2F7A4F';
 
-/** A Plant's picture. Until Plants have photos, a round leaf-green badge with its initial. */
-export function PlantThumb({ name, size = 36 }: { name: string; size?: number }) {
+/**
+ * A Plant's picture: its photo, round, or a leaf-green badge with its initial when it has
+ * none. Give a `cacheKey` (the photo's path) so a fresh signed URL doesn't download it again.
+ */
+export function PlantThumb({
+  name,
+  size = 36,
+  photo,
+}: {
+  name: string;
+  size?: number;
+  photo?: { uri: string; cacheKey?: string } | null;
+}) {
   const colors = useColors();
+  if (photo) {
+    return (
+      <Image
+        source={photo}
+        accessible
+        accessibilityLabel={strings.photo.alt(name)}
+        contentFit="cover"
+        transition={150}
+        style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.chip }}
+      />
+    );
+  }
   return (
     <View
       accessibilityElementsHidden

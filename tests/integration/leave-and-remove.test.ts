@@ -118,7 +118,7 @@ describe('removing a Member', () => {
 });
 
 describe('the last Member leaving', () => {
-  // Photos can't be seeded through the app yet, so the secret key puts one where Plant photos live.
+  // The secret key puts a photo straight where Plant photos live, without a Plant row.
   async function seedPhoto(householdId: string): Promise<string> {
     const path = `${householdId}/${crypto.randomUUID()}/${crypto.randomUUID()}.jpg`;
     const { error } = await admin.storage

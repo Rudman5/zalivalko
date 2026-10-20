@@ -27,6 +27,8 @@ const palette = {
     chip: '#E8EEE9',
     late: '#B3261E',
     due: '#B86A00',
+    water: '#1F6FB8',
+    waterOnDark: '#9CC8F0',
   },
   dark: {
     background: '#101612',
@@ -37,6 +39,8 @@ const palette = {
     chip: '#223029',
     late: '#F2877E',
     due: '#F0B056',
+    water: '#6FB1EA',
+    waterOnDark: '#1F6FB8',
   },
 };
 const accent = '#2E7D4F';

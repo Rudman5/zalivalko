@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { Alert } from 'react-native';
 
+import { PhotoField, readPhoto, type PickedPhoto } from '@/components/photos';
 import { PlantForm } from '@/components/plants';
 import { Button, ErrorText, Screen, Title } from '@/components/ui';
-import { createPlant } from '@/data/plants';
+import { createPlant, setPlantPhoto } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
 import { wateringInstant } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
@@ -15,6 +17,7 @@ const t = strings.plantForm;
 export default function AddPlantScreen() {
   const [rooms, setRooms] = useState<Room[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [photo, setPhoto] = useState<PickedPhoto | null>(null);
 
   async function load() {
     try {
@@ -38,20 +41,31 @@ export default function AddPlantScreen() {
           <Button title={strings.agenda.retry} variant="secondary" onPress={load} />
         </>
       ) : rooms === null ? null : (
-        <PlantForm
-          rooms={rooms}
-          initial={{}}
-          askLastWatered
-          saveTitle={t.add}
-          onCancel={() => router.back()}
-          onSave={async (details, daysAgo) => {
-            const plant = await createPlant(supabase, {
-              ...details,
-              lastWateredAt: wateringInstant(daysAgo),
-            });
-            router.replace({ pathname: '/plants/[id]', params: { id: plant.id } });
-          }}
-        />
+        <>
+          <PhotoField name="" currentPhotoPath={null} picked={photo} onPick={setPhoto} />
+          <PlantForm
+            rooms={rooms}
+            initial={{}}
+            askLastWatered
+            saveTitle={t.add}
+            onCancel={() => router.back()}
+            onSave={async (details, daysAgo) => {
+              const plant = await createPlant(supabase, {
+                ...details,
+                lastWateredAt: wateringInstant(daysAgo),
+              });
+              if (photo) {
+                // The Plant exists now: don't fail the save, inviting a duplicate, over its photo.
+                try {
+                  await setPlantPhoto(supabase, plant.id, await readPhoto(photo));
+                } catch {
+                  Alert.alert(strings.photo.uploadFailed);
+                }
+              }
+              router.replace({ pathname: '/plants/[id]', params: { id: plant.id } });
+            }}
+          />
+        </>
       )}
     </Screen>
   );
