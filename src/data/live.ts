@@ -17,6 +17,7 @@ export type HouseholdChange = {
 export type WatchStatus = 'live' | 'failed' | 'closed';
 
 const tables = ['rooms', 'plants', 'waterings'] as const;
+let watchers = 0;
 
 /**
  * Calls `onChange` whenever a Room, Plant or Watering of the Household is added, changed or
@@ -30,7 +31,7 @@ export function watchHousehold(
   listeners: { onChange: (change: HouseholdChange) => void; onStatus?: (status: WatchStatus) => void },
 ): () => void {
   // A name of its own, so two screens watching at once don't share (and close) one channel.
-  let channel = client.channel(`household:${householdId}:${crypto.randomUUID()}`);
+  let channel = client.channel(`household:${householdId}:${++watchers}`);
   for (const table of tables) {
     channel = channel.on(
       'postgres_changes',

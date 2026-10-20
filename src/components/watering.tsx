@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useSession } from '@/auth/session';
 import { useColors } from '@/components/ui';
 import type { Member } from '@/data/households';
-import { undoWatering, waterPlant, WateringError, type Watering } from '@/data/waterings';
+import { undoWatering, WateringError, type Watering } from '@/data/waterings';
 import { localDay, today } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
+import { wateringQueue } from '@/watering-queue/app';
 import { daysBetween } from '@/watering-rules';
 
 const t = strings.watering;
@@ -15,8 +17,10 @@ const t = strings.watering;
 const TOAST_MS = 5000;
 
 /**
- * Watering and undoing from a screen, with the Undo toast. `afterChange` reloads whatever the
- * screen shows of that Plant. Render `toast` last, over the screen's content.
+ * Watering and undoing from a screen, with the Undo toast. A Watered tap goes through the
+ * offline Watering queue, so it works without a connection: show the queue's pending taps
+ * (`useLiveData`). `afterChange` reloads whatever the screen shows of that Plant. Render
+ * `toast` last, over the screen's content.
  */
 export function useWateringActions(afterChange: (plantId: string) => Promise<void>): {
   busyPlantId: string | null;
@@ -24,15 +28,18 @@ export function useWateringActions(afterChange: (plantId: string) => Promise<voi
   undo: (plantId: string, wateringId: string) => Promise<void>;
   toast: ReactNode;
 } {
+  const { session } = useSession();
   const [busyPlantId, setBusyPlantId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ plantId: string; plantName: string; wateringId: string } | null>(
     null,
   );
 
   async function water(plant: { id: string; name: string }) {
+    if (!session) return;
     setBusyPlantId(plant.id);
     try {
-      const watering = await waterPlant(supabase, plant.id);
+      // Saved on the device and sent as soon as there's a connection.
+      const watering = await wateringQueue.water(plant.id, session.user.id);
       setToast({ plantId: plant.id, plantName: plant.name, wateringId: watering.id });
       await afterChange(plant.id);
     } catch {
@@ -46,7 +53,8 @@ export function useWateringActions(afterChange: (plantId: string) => Promise<voi
     setToast((current) => (current?.wateringId === wateringId ? null : current));
     setBusyPlantId(plantId);
     try {
-      await undoWatering(supabase, wateringId);
+      // Not sent yet: it's enough to take it back on the device.
+      if ((await wateringQueue.cancel(wateringId)) === 'sent') await undoWatering(supabase, wateringId);
     } catch (e) {
       // Someone else undid it or watered since: show them what the Plant looks like now.
       const stale =
