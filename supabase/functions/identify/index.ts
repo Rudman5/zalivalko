@@ -16,6 +16,7 @@
 // Pl@ntNet's address (for a fake).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+import { readAtMost } from '../_shared/read-at-most.ts';
 import { identifySpecies, PlantNetError } from './identify.ts';
 
 const PHOTO_TYPES = ['image/jpeg', 'image/png'];
@@ -48,15 +49,14 @@ Deno.serve(async (req) => {
   if (!member) return json({ error: 'not_a_member' }, 403);
 
   const contentType = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '';
+  // Only an early answer: a chunked body has no Content-Length, so readAtMost enforces the limit.
   const declaredLength = Number(req.headers.get('content-length') ?? '0');
   if (!PHOTO_TYPES.includes(contentType) || declaredLength > MAX_PHOTO_BYTES) {
     await req.body?.cancel().catch(() => {});
     return json({ error: 'photo_invalid' }, 400);
   }
-  const bytes = await req.arrayBuffer().catch(() => null);
-  if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MAX_PHOTO_BYTES) {
-    return json({ error: 'photo_invalid' }, 400);
-  }
+  const bytes = await readAtMost(req.body, MAX_PHOTO_BYTES);
+  if (!bytes || bytes.byteLength === 0) return json({ error: 'photo_invalid' }, 400);
 
   const apiKey = Deno.env.get('PLANTNET_API_KEY');
   if (!apiKey) return json({ error: 'not_configured' }, 503);

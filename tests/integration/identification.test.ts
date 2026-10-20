@@ -1,8 +1,11 @@
+import { request } from 'node:http';
+
 import { createClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createHousehold } from '../../src/data/households.ts';
 import { IdentificationError, identifyPlant } from '../../src/data/identification.ts';
+import { readAtMost } from '../../supabase/functions/_shared/read-at-most.ts';
 import { identifySpecies } from '../../supabase/functions/identify/identify.ts';
 import { FakePlantNet, type PlantNetIdentifyResult } from './fake-plantnet.ts';
 import { localSupabase, newAppClient, resetData, signInAsNewPerson } from './helpers.ts';
@@ -152,6 +155,22 @@ describe('the identify function', () => {
     );
   });
 
+  it('turns away a photo over 10 MB sent without a Content-Length', async () => {
+    const ana = await signInAsNewPerson();
+    await createHousehold(ana.client, 'Flat');
+    const { data } = await ana.client.auth.getSession();
+
+    const { status, body, sentBytes } = await postChunked(`${localSupabase.url}/functions/v1/identify`, {
+      apikey: localSupabase.publishableKey,
+      authorization: `Bearer ${data.session!.access_token}`,
+      'content-type': 'image/jpeg',
+    });
+
+    expect(status).toBe(400);
+    expect(JSON.parse(body)).toEqual({ error: 'photo_invalid' });
+    expect(sentBytes).toBeGreaterThan(10 * 1024 * 1024);
+  });
+
   it('says the app is offline when the server cannot be reached', async () => {
     const closed = await FakePlantNet.start();
     const closedUrl = closed.url;
@@ -163,3 +182,67 @@ describe('the identify function', () => {
     await expect(identifyPlant(offlineClient, photo)).rejects.toEqual(new IdentificationError('offline'));
   });
 });
+
+// The local gateway reads a whole request before the function sees it, so how the function
+// stops reading an oversized photo is checked on the reader it uses.
+describe("reading the identify function's photo", () => {
+  const kb = new Uint8Array(1024);
+
+  it('gives the whole body when it is within the limit', async () => {
+    const body = new Blob([kb, kb, new Uint8Array([1, 2, 3])]).stream();
+
+    expect((await readAtMost(body, 4096))?.byteLength).toBe(2051);
+  });
+
+  it('stops reading an endless body as soon as it passes the limit', async () => {
+    let pulled = 0;
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(kb);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    expect(await readAtMost(endless, 10 * 1024)).toBeNull();
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThan(15);
+  });
+});
+
+const MAX_CHUNKED_BYTES = 32 * 1024 * 1024;
+
+/**
+ * POSTs 1 MB chunks with no Content-Length (chunked) until the server answers or
+ * MAX_CHUNKED_BYTES have gone, and says how much was sent before the answer.
+ */
+function postChunked(url: string, headers: Record<string, string>) {
+  return new Promise<{ status: number; body: string; sentBytes: number }>((resolve, reject) => {
+    const chunk = Buffer.alloc(1024 * 1024);
+    let sentBytes = 0;
+    let answered = false;
+    const req = request(url, { method: 'POST', headers: { ...headers, 'transfer-encoding': 'chunked' } }, (res) => {
+      answered = true;
+      const sentBeforeAnswer = sentBytes;
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => (body += d));
+      res.on('end', () => {
+        resolve({ status: res.statusCode ?? 0, body, sentBytes: sentBeforeAnswer });
+        req.destroy();
+      });
+    });
+    req.on('error', (e) => (answered ? undefined : reject(e)));
+    const send = () => {
+      while (!answered && sentBytes < MAX_CHUNKED_BYTES) {
+        sentBytes += chunk.length;
+        if (!req.write(chunk)) return req.once('drain', send);
+      }
+      if (!answered) req.end();
+    };
+    send();
+  });
+}
