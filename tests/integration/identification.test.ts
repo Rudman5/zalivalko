@@ -1,7 +1,11 @@
+import { createClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { createHousehold } from '../../src/data/households.ts';
+import { IdentificationError, identifyPlant } from '../../src/data/identification.ts';
 import { identifySpecies } from '../../supabase/functions/identify/identify.ts';
 import { FakePlantNet, type PlantNetIdentifyResult } from './fake-plantnet.ts';
+import { localSupabase, newAppClient, resetData, signInAsNewPerson } from './helpers.ts';
 
 let plantnet: FakePlantNet;
 beforeAll(async () => {
@@ -121,5 +125,41 @@ describe('Identification by Pl@ntNet', () => {
       expect(logged.join('\n')).not.toContain(FakePlantNet.apiKey);
       expect(logged.join('\n')).not.toContain('wrong-key');
     }
+  });
+});
+
+// The identify function's answers from Pl@ntNet itself are covered above; with no
+// PLANTNET_API_KEY in the local function's secrets, these cover who may call it.
+describe('the identify function', () => {
+  beforeEach(resetData);
+
+  it('is only for Members of a Household', async () => {
+    const loner = await signInAsNewPerson();
+
+    await expect(identifyPlant(newAppClient(), photo)).rejects.toEqual(new IdentificationError('not_signed_in'));
+    await expect(identifyPlant(loner.client, photo)).rejects.toEqual(new IdentificationError('not_a_member'));
+  });
+
+  it('turns a Member away with photo_invalid when the photo is empty or not JPEG or PNG, before asking Pl@ntNet', async () => {
+    const ana = await signInAsNewPerson();
+    await createHousehold(ana.client, 'Flat');
+
+    await expect(identifyPlant(ana.client, { bytes: new ArrayBuffer(0), contentType: 'image/jpeg' })).rejects.toEqual(
+      new IdentificationError('photo_invalid'),
+    );
+    await expect(identifyPlant(ana.client, { ...photo, contentType: 'image/gif' })).rejects.toEqual(
+      new IdentificationError('photo_invalid'),
+    );
+  });
+
+  it('says the app is offline when the server cannot be reached', async () => {
+    const closed = await FakePlantNet.start();
+    const closedUrl = closed.url;
+    await closed.stop();
+    const offlineClient = createClient(closedUrl, localSupabase.publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    await expect(identifyPlant(offlineClient, photo)).rejects.toEqual(new IdentificationError('offline'));
   });
 });
