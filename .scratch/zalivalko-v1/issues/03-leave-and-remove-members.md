@@ -12,3 +12,5 @@
 - [ ] The last Member leaving sees a confirmation screen, and the Household and all its data (including stored photos) are deleted
 - [ ] Backend integration tests cover leave, creator-only removal and last-Member deletion
 - [ ] Responsive on phone and tablet
+
+**Follow-up (decided 2026-10-20):** when the creator leaves a Household that still has Members, the creator role passes automatically to the Member who has been in the Household longest, so someone can always remove Members.
