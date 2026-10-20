@@ -139,6 +139,21 @@ export const strings = {
     clearLabel: (name: string) => `Remove Species ${name}`,
     poweredByPlantNet: 'Powered by Pl@ntNet',
   },
+  careSuggestion: {
+    title: 'Care suggestion',
+    loading: 'Looking up how to care for it…',
+    intervals: (summer: number, winter: number) =>
+      `Water every ${summer} ${summer === 1 ? 'day' : 'days'} in summer and every ${winter} ${winter === 1 ? 'day' : 'days'} in Winter.`,
+    noIntervals: 'No Watering interval suggested. Set one yourself.',
+    filledIn: 'Empty details were filled in from this suggestion. You can still edit them.',
+    use: 'Use suggestion',
+    ignore: 'Ignore',
+    ok: 'OK',
+    retry: 'Try again',
+    none: 'No Care suggestion is available for this Species. Fill in the details yourself.',
+    failed: "Couldn't get a Care suggestion. Check your connection, or fill in the details yourself.",
+    wikipediaCredit: 'Description from Wikipedia, CC BY-SA 4.0',
+  },
   photo: {
     label: 'Photo (optional)',
     take: 'Take photo',

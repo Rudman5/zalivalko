@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { CareSuggestionPanel, useCareSuggestion } from '@/components/care-suggestion';
 import { SpeciesField } from '@/components/species';
 import { Body, Button, ErrorText, Field, Row, TextButton, useColors } from '@/components/ui';
 import { PlantError, type PlantDetails, type Species } from '@/data/plants';
@@ -132,6 +133,10 @@ function parseDays(text: string): number | null {
   return days >= 1 && days <= 365 ? days : null;
 }
 
+// The Watering intervals a new Plant starts with.
+const DEFAULT_SUMMER = '7';
+const DEFAULT_WINTER = '14';
+
 // How far back "Last watered?" can go.
 const MAX_DAYS_AGO = 60;
 
@@ -159,11 +164,22 @@ export function PlantForm({
   const [species, setSpecies] = useState<Species | null>(initial.species ?? null);
   const [speciesQuery, setSpeciesQuery] = useState('');
   const [description, setDescription] = useState(initial.description ?? '');
-  const [summer, setSummer] = useState(initial.summerIntervalDays?.toString() ?? '7');
-  const [winter, setWinter] = useState(initial.winterIntervalDays?.toString() ?? '14');
+  const [summer, setSummer] = useState(initial.summerIntervalDays?.toString() ?? DEFAULT_SUMMER);
+  const [winter, setWinter] = useState(initial.winterIntervalDays?.toString() ?? DEFAULT_WINTER);
   const [daysAgo, setDaysAgo] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const care = useCareSuggestionFields({
+    species,
+    initialSpecies: initial.species ?? null,
+    adding: initial.summerIntervalDays === undefined,
+    fields: { description, summer, winter },
+    setFields: ({ description: d, summer: s, winter: w }) => {
+      if (d !== undefined) setDescription(d);
+      if (s !== undefined) setSummer(s);
+      if (w !== undefined) setWinter(w);
+    },
+  });
 
   async function save() {
     const trimmed = name.trim();
@@ -219,6 +235,7 @@ export function PlantForm({
         query={speciesQuery}
         onChangeQuery={setSpeciesQuery}
       />
+      <CareSuggestionPanel {...care} />
       <Field
         label={f.descriptionLabel}
         placeholder={f.descriptionPlaceholder}
@@ -258,6 +275,91 @@ export function PlantForm({
       <Button title={f.cancel} variant="secondary" onPress={onCancel} />
     </>
   );
+}
+
+type CareFields = { description: string; summer: string; winter: string };
+
+/**
+ * Offers the Care suggestion for a Species the Member picks in the form. Fields still empty
+ * (or, for a new Plant, still at their defaults) are filled in from it; anything else changes
+ * only when the Member taps "Use suggestion". Ignoring it puts back what it filled in, unless
+ * the Member has edited it since. Editing a Plant doesn't re-offer its saved Species.
+ */
+function useCareSuggestionFields({
+  species,
+  initialSpecies,
+  adding,
+  fields,
+  setFields,
+}: {
+  species: Species | null;
+  initialSpecies: Species | null;
+  adding: boolean;
+  fields: CareFields;
+  setFields: (fields: Partial<CareFields>) => void;
+}) {
+  const name = species && species.scientificName !== initialSpecies?.scientificName ? species.scientificName : null;
+  const { state, retry } = useCareSuggestion(name);
+  const [dismissedFor, setDismissedFor] = useState<string | null>(null);
+  // What each field held before the suggestion filled it in, and what it filled in.
+  const [filled, setFilled] = useState<Partial<Record<keyof CareFields, { before: string; value: string }>>>({});
+  const latest = useRef(fields);
+  latest.current = fields;
+
+  const suggested: Partial<CareFields> = {};
+  if (state.kind === 'found') {
+    const s = state.suggestion;
+    if (s.description) suggested.description = s.description;
+    if (s.summerIntervalDays !== null && s.winterIntervalDays !== null) {
+      suggested.summer = String(s.summerIntervalDays);
+      suggested.winter = String(s.winterIntervalDays);
+    }
+  }
+
+  useEffect(() => {
+    if (state.kind !== 'found') return;
+    const current = latest.current;
+    // A field the suggestion for an earlier Species filled in counts as empty.
+    const untouched = (key: keyof CareFields) => filled[key]?.value === current[key];
+    const fill: Partial<CareFields> = {};
+    const record: typeof filled = {};
+    if (suggested.description && (current.description.trim() === '' || untouched('description'))) {
+      fill.description = suggested.description;
+      record.description = { before: filled.description?.before ?? current.description, value: suggested.description };
+    }
+    const intervalsAtDefault = adding && current.summer === DEFAULT_SUMMER && current.winter === DEFAULT_WINTER;
+    if (suggested.summer && suggested.winter && (intervalsAtDefault || (untouched('summer') && untouched('winter')))) {
+      fill.summer = suggested.summer;
+      fill.winter = suggested.winter;
+      record.summer = { before: filled.summer?.before ?? current.summer, value: suggested.summer };
+      record.winter = { before: filled.winter?.before ?? current.winter, value: suggested.winter };
+    }
+    setFields(fill);
+    setFilled(record);
+    // Only when a new suggestion arrives, not on every keystroke.
+  }, [state]);
+
+  const keys = Object.keys(suggested) as (keyof CareFields)[];
+  return {
+    state: name && dismissedFor !== name ? state : ({ kind: 'idle' } as const),
+    filledIn: keys.some((key) => filled[key]?.value === fields[key]),
+    canUse: keys.some((key) => suggested[key] !== fields[key]),
+    onUse: () => {
+      setFields(suggested);
+      // Accepted: Ignore no longer puts anything back.
+      setFilled({});
+    },
+    onIgnore: () => {
+      const restore: Partial<CareFields> = {};
+      for (const key of Object.keys(filled) as (keyof CareFields)[]) {
+        if (filled[key]!.value === fields[key]) restore[key] = filled[key]!.before;
+      }
+      setFields(restore);
+      setFilled({});
+      setDismissedFor(name);
+    },
+    onRetry: retry,
+  };
 }
 
 const styles = StyleSheet.create({
