@@ -18,8 +18,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 const MAX_CONTENT_WIDTH = 520;
 
 const palette = {
-  light: { background: '#F6F8F4', text: '#1B2A1E', muted: '#5A6B5D', border: '#C9D3C9', field: '#FFFFFF' },
-  dark: { background: '#101612', text: '#E7EFE8', muted: '#9DB0A0', border: '#334037', field: '#18211B' },
+  light: {
+    background: '#F6F8F4',
+    text: '#1B2A1E',
+    muted: '#5A6B5D',
+    border: '#C9D3C9',
+    field: '#FFFFFF',
+    chip: '#E8EEE9',
+    late: '#B3261E',
+    due: '#B86A00',
+  },
+  dark: {
+    background: '#101612',
+    text: '#E7EFE8',
+    muted: '#9DB0A0',
+    border: '#334037',
+    field: '#18211B',
+    chip: '#223029',
+    late: '#F2877E',
+    due: '#F0B056',
+  },
 };
 const accent = '#2E7D4F';
 const danger = '#C0392B';
