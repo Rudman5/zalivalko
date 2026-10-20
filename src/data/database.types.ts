@@ -23,7 +23,27 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "households": {
+            "devices": {
+                  Row: {
+                    "member_id": string,"platform": string,"token": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "member_id": string,"platform": string,"token": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "member_id"?: string,"platform"?: string,"token"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "devices_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["user_id"]
+    }
+                  ]
+                },"households": {
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"invite_code": string,"name": string
                   }
@@ -39,14 +59,14 @@ export type Database = {
                   ]
                 },"members": {
                   Row: {
-                    "email": string,"household_id": string,"joined_at": string,"user_id": string
+                    "email": string,"household_id": string,"joined_at": string,"reminder_time": string,"time_zone": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "email": string,"household_id": string,"joined_at"?: string,"user_id": string
+                    "email": string,"household_id": string,"joined_at"?: string,"reminder_time"?: string,"time_zone"?: string,"user_id": string
                   }
                   Update: {
-                    "email"?: string,"household_id"?: string,"joined_at"?: string,"user_id"?: string
+                    "email"?: string,"household_id"?: string,"joined_at"?: string,"reminder_time"?: string,"time_zone"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -96,6 +116,32 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"reminders_sent": {
+                  Row: {
+                    "day": string,"member_id": string,"plant_id": string,"sent_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "day": string,"member_id": string,"plant_id": string,"sent_at"?: string
+                  }
+                  Update: {
+                    "day"?: string,"member_id"?: string,"plant_id"?: string,"sent_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reminders_sent_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "members"
+      referencedColumns: ["user_id"]
+    },{
+      foreignKeyName: "reminders_sent_plant_id_fkey"
+      columns: ["plant_id"]
+isOneToOne: false
+      referencedRelation: "plants"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"rooms": {
                   Row: {
@@ -186,11 +232,22 @@ isOneToOne: false
 "leave_household":
 { Args: { "delete_household"?: boolean,"member_id": string }; Returns: string
                            },
+"register_device":
+{ Args: { "platform": string,"token": string }; Returns: undefined
+                           },
+"reminder_job_state":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "household_id": string,"members": Json,"plants": Json
+            }[]
+                           },
 "remove_member":
 { Args: { "member_id": string }; Returns: undefined
                            },
 "set_display_name":
 { Args: { "display_name": string }; Returns: string
+                           },
+"set_reminder_settings":
+{ Args: { "reminder_time"?: string,"time_zone"?: string }; Returns: undefined
                            },
 "undo_watering":
 { Args: { "watering_id": string }; Returns: undefined

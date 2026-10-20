@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { createHousehold, joinHousehold } from '../../src/data/households.ts';
+import {
+  getMyReminderSettings,
+  listMyDevices,
+  registerDevice,
+  ReminderError,
+  setMyReminderSettings,
+  unregisterDevice,
+} from '../../src/data/reminders.ts';
+import { resetData, signInAsNewPerson } from './helpers.ts';
+
+beforeEach(resetData);
+
+async function flatWithTwoMembers() {
+  const ana = await signInAsNewPerson();
+  const flat = await createHousehold(ana.client, 'Flat');
+  const bor = await signInAsNewPerson();
+  await joinHousehold(bor.client, flat.inviteCode);
+  return { ana, bor };
+}
+
+describe('Reminder time', () => {
+  it('is 19:00 for a new Member', async () => {
+    const { bor } = await flatWithTwoMembers();
+    expect((await getMyReminderSettings(bor.client))?.reminderTime).toBe('19:00');
+  });
+
+  it('can be changed by the Member, with their device’s time zone, without touching anyone else’s', async () => {
+    const { ana, bor } = await flatWithTwoMembers();
+
+    await setMyReminderSettings(bor.client, { reminderTime: '07:45', timeZone: 'Europe/Ljubljana' });
+    await setMyReminderSettings(bor.client, { reminderTime: '08:15' });
+
+    expect(await getMyReminderSettings(bor.client)).toEqual({ reminderTime: '08:15', timeZone: 'Europe/Ljubljana' });
+    expect((await getMyReminderSettings(ana.client))?.reminderTime).toBe('19:00');
+  });
+
+  it('refuses a time zone that does not exist', async () => {
+    const { bor } = await flatWithTwoMembers();
+    await expect(setMyReminderSettings(bor.client, { timeZone: 'Mars/Olympus' })).rejects.toEqual(
+      new ReminderError('time_zone_invalid'),
+    );
+  });
+});
+
+describe('registering a device for Reminders', () => {
+  it('lets a Member see and remove only their own devices', async () => {
+    const { ana, bor } = await flatWithTwoMembers();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana]', platform: 'android' });
+    await registerDevice(bor.client, { token: 'ExponentPushToken[bor]', platform: 'ios' });
+
+    expect(await listMyDevices(ana.client)).toEqual([{ token: 'ExponentPushToken[ana]', platform: 'android' }]);
+    // Removing someone else's device does nothing.
+    await unregisterDevice(ana.client, 'ExponentPushToken[bor]');
+    expect(await listMyDevices(bor.client)).toHaveLength(1);
+
+    await unregisterDevice(ana.client, 'ExponentPushToken[ana]');
+    expect(await listMyDevices(ana.client)).toEqual([]);
+  });
+
+  it('registers the same device twice only once', async () => {
+    const { ana } = await flatWithTwoMembers();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana]', platform: 'android' });
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana]', platform: 'android' });
+    expect(await listMyDevices(ana.client)).toHaveLength(1);
+  });
+
+  it('moves a device to whoever signs in on it next', async () => {
+    const { ana, bor } = await flatWithTwoMembers();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[shared]', platform: 'android' });
+
+    await registerDevice(bor.client, { token: 'ExponentPushToken[shared]', platform: 'android' });
+
+    expect(await listMyDevices(ana.client)).toEqual([]);
+    expect(await listMyDevices(bor.client)).toEqual([{ token: 'ExponentPushToken[shared]', platform: 'android' }]);
+  });
+
+  it('is refused for a person who is not in a Household', async () => {
+    const loner = await signInAsNewPerson();
+    await expect(
+      registerDevice(loner.client, { token: 'ExponentPushToken[loner]', platform: 'android' }),
+    ).rejects.toEqual(new ReminderError('not_in_household'));
+  });
+});

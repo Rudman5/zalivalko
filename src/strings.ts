@@ -1,4 +1,5 @@
 // Every user-facing string lives here, so a translation can be added later. English only for v1.
+// No imports here: the send-reminders Edge Function imports this file for the Reminder text.
 export const strings = {
   appName: 'Zalivalko',
   signIn: {
@@ -190,6 +191,29 @@ export const strings = {
     leave: 'Leave Household',
     signOut: 'Sign out',
     back: 'Back',
+    reminders: 'Reminders',
+    reminderTimeHelp: (timeZone: string) =>
+      `You get a Reminder for each Plant that needs water at this time every day (${timeZone}).`,
+    reminderTimeLabel: (time: string) => `Reminder time ${time}. Change it`,
+    reminderTimeSaved: 'Saved.',
+    reminderTimeFailed: "Couldn't save the Reminder time. Check your connection and try again.",
+    notificationsOff: 'Notifications are off for Zalivalko, so Reminders can’t reach this device.',
+    turnOnNotifications: 'Turn on notifications',
+  },
+  reminders: {
+    // The notification itself.
+    title: (plant: string) => `Water ${plant}`,
+    body: (room: string, due: { kind: 'today' } | { kind: 'overdue'; days: number }) =>
+      due.kind === 'today'
+        ? `${room} · due today`
+        : `${room} · ${due.days === 1 ? '1 day overdue' : `${due.days} days overdue`}`,
+    channelName: 'Reminders',
+    // The explanation shown before Android's permission prompt.
+    askTitle: 'Get a Reminder when a Plant needs water',
+    askBody:
+      'Zalivalko can send you a notification at your Reminder time for each Plant that is due. You can change the time in Settings.',
+    askAllow: 'Turn on Reminders',
+    askLater: 'Not now',
   },
   leaveHousehold: {
     title: (household: string) => `Leave ${household}?`,
