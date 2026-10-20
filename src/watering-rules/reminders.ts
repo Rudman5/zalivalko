@@ -22,6 +22,11 @@ export type ReminderMember = {
   mutedPlantIds?: readonly string[];
   /** Whether they have paused all their Reminders (e.g. on holiday). */
   paused?: boolean;
+  /**
+   * Their Tomorrow taps: no Reminder for `plantId` on any of their calendar days up to and
+   * including `through` (`YYYY-MM-DD`), so the next one comes at their Reminder time after it.
+   */
+  snoozes?: readonly { plantId: string; through: string }[];
 };
 
 /** One Reminder to deliver to a Member now: a Plant that is due. */
@@ -38,8 +43,9 @@ export type Reminder<P extends ReminderPlant = ReminderPlant> = {
 /**
  * The Reminders to deliver right now, for one Household. Once a Member's Reminder time has come
  * on their calendar day, they get one Reminder per Plant that is due or overdue, unless it was
- * already sent to them that day. An unwatered Plant is so reminded again every day. A Member
- * gets no Reminders for the Plants they have Muted, and none at all while they have paused them.
+ * already sent to them that day or they snoozed it (Tomorrow) through that day. An unwatered
+ * Plant is so reminded again every day. A Member gets no Reminders for the Plants they have
+ * Muted, and none at all while they have paused them.
  * Members come in the given order, and each Member's Plants in the given order.
  */
 export function reminderPlan<P extends ReminderPlant>(input: {
@@ -54,10 +60,11 @@ export function reminderPlan<P extends ReminderPlant>(input: {
     if (member.paused) continue;
     const { day, time } = localDayAndTime(now, member.timeZone);
     if (time < member.reminderTime) continue;
-    const alreadySent = new Set(member.sent.filter((s) => s.day === day).map((s) => s.plantId));
-    const muted = new Set(member.mutedPlantIds);
+    const skipped = new Set(member.sent.filter((s) => s.day === day).map((s) => s.plantId));
+    for (const plantId of member.mutedPlantIds ?? []) skipped.add(plantId);
+    for (const snooze of member.snoozes ?? []) if (day <= snooze.through) skipped.add(snooze.plantId);
     for (const plant of input.plants) {
-      if (alreadySent.has(plant.id) || muted.has(plant.id)) continue;
+      if (skipped.has(plant.id)) continue;
       const lastWateredOn = localDayAndTime(new Date(plant.lastWateredAt), member.timeZone).day;
       const due = dueDate(lastWateredOn, plant.intervals, input.winter);
       const status = dueStatus(due, day);

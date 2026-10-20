@@ -11,7 +11,7 @@ export type ReminderSettings = {
 
 export const DEFAULT_REMINDER_TIME = '19:00';
 
-export type ReminderErrorReason = 'not_in_household' | 'time_zone_invalid';
+export type ReminderErrorReason = 'not_in_household' | 'time_zone_invalid' | 'plant_not_found';
 
 export class ReminderError extends Error {
   constructor(readonly reason: ReminderErrorReason) {
@@ -21,7 +21,7 @@ export class ReminderError extends Error {
 }
 
 function fail(error: { message: string }): never {
-  for (const reason of ['not_in_household', 'time_zone_invalid'] as const) {
+  for (const reason of ['not_in_household', 'time_zone_invalid', 'plant_not_found'] as const) {
     if (error.message === reason) throw new ReminderError(reason);
   }
   throw new Error(error.message);
@@ -76,4 +76,24 @@ export async function listMyDevices(client: Client): Promise<Device[]> {
   const { data, error } = await client.from('devices').select('token, platform').order('updated_at');
   if (error) fail(error);
   return data.map((d) => ({ token: d.token, platform: d.platform as Device['platform'] }));
+}
+
+/** A Tomorrow tap: no Reminder for the Plant on the Member's days up to `through`. */
+export type Snooze = { plantId: string; through: string };
+
+/**
+ * Tomorrow on a Reminder: the signed-in Member gets no Reminder for this Plant through
+ * `through` (`YYYY-MM-DD`, the day they tapped, on their clock), so the next comes at their
+ * Reminder time after it. Other Members still get theirs. Tapping again moves it on.
+ */
+export async function snoozeReminder(client: Client, plantId: string, through: string): Promise<void> {
+  const { error } = await client.rpc('snooze_reminder', { plant_id: plantId, through });
+  if (error) fail(error);
+}
+
+/** The signed-in Member's snoozes. */
+export async function listMySnoozes(client: Client): Promise<Snooze[]> {
+  const { data, error } = await client.from('reminder_snoozes').select('plant_id, through').order('plant_id');
+  if (error) fail(error);
+  return data.map((s) => ({ plantId: s.plant_id, through: s.through }));
 }

@@ -5,7 +5,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createHousehold, joinHousehold, setWinter } from '../../src/data/households.ts';
 import { setPlantMuted, setRemindersPaused } from '../../src/data/mutes.ts';
 import { createPlant } from '../../src/data/plants.ts';
-import { listMyDevices, registerDevice, setMyReminderSettings } from '../../src/data/reminders.ts';
+import {
+  listMyDevices,
+  listMySnoozes,
+  registerDevice,
+  ReminderError,
+  setMyReminderSettings,
+  snoozeReminder,
+} from '../../src/data/reminders.ts';
 import { createRoom } from '../../src/data/rooms.ts';
 import { waterPlant } from '../../src/data/waterings.ts';
 import { sendReminders, type PushMessage } from '../../supabase/functions/send-reminders/send.ts';
@@ -217,6 +224,59 @@ describe('the send-reminders job with Mutes and paused Reminders', () => {
     received = [];
     await run(nextEvening);
     expect(received.map((m) => m.to).sort()).toEqual(['ExponentPushToken[ana-phone]', 'ExponentPushToken[bor-phone]']);
+  });
+});
+
+describe('Tomorrow on a Reminder (a snooze)', () => {
+  it('skips only that Member’s Reminder for the Plant until their Reminder time the next day', async () => {
+    const { ana, bor, fern } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    await registerDevice(bor.client, { token: 'ExponentPushToken[bor-phone]', platform: 'android' });
+    await run(dueDayEvening);
+    received = [];
+
+    // The next morning, Ana taps Tomorrow on the Fern's Reminder still on her screen.
+    await snoozeReminder(ana.client, fern.id, '2026-10-14');
+    await run(nextEvening);
+    expect(received.map((m) => m.to)).toEqual(['ExponentPushToken[bor-phone]']);
+
+    received = [];
+    await run('2026-10-15T17:30:00Z');
+    expect(received.map((m) => m.to).sort()).toEqual(['ExponentPushToken[ana-phone]', 'ExponentPushToken[bor-phone]']);
+  });
+
+  it('is seen only by the Member who snoozed', async () => {
+    const { ana, bor, fern } = await flatWithAFernDue();
+
+    await snoozeReminder(ana.client, fern.id, '2026-10-14');
+    // Tapping Tomorrow again later moves it on.
+    await snoozeReminder(ana.client, fern.id, '2026-10-15');
+
+    expect(await listMySnoozes(ana.client)).toEqual([{ plantId: fern.id, through: '2026-10-15' }]);
+    expect(await listMySnoozes(bor.client)).toEqual([]);
+  });
+
+  it('cannot be set on another Household’s Plant', async () => {
+    const { fern } = await flatWithAFernDue();
+    const eve = await signInAsNewPerson();
+    await createHousehold(eve.client, 'Elsewhere');
+
+    await expect(snoozeReminder(eve.client, fern.id, '2026-10-14')).rejects.toEqual(
+      new ReminderError('plant_not_found'),
+    );
+    const { count } = await admin.from('reminder_snoozes').select('*', { count: 'exact', head: true });
+    expect(count).toBe(0);
+  });
+
+  it('cannot be written directly, bypassing the checks', async () => {
+    const { ana, bor, fern } = await flatWithAFernDue();
+
+    const { error } = await ana.client
+      .from('reminder_snoozes')
+      .insert({ member_id: bor.id, plant_id: fern.id, through: '2026-10-20' });
+
+    expect(error).not.toBeNull();
+    expect(await listMySnoozes(bor.client)).toEqual([]);
   });
 });
 
