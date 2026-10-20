@@ -67,7 +67,10 @@ export class FakePlantNet {
         fake.identifyRequests.push({
           project: identify[1],
           query: url.searchParams,
-          images: form.getAll('images').map((i) => (typeof i === 'string' ? { type: 'text', size: i.length } : { type: i.type, size: i.size })),
+          // Node's FormData holds Blobs (the project's types are React Native's).
+          images: form
+            .getAll('images')
+            .map((i) => (typeof i === 'string' ? { type: 'text', size: i.length } : { type: (i as Blob).type, size: (i as Blob).size })),
           organs: form.getAll('organs').map(String),
         });
         if (!keyIsRight) return unauthorized();

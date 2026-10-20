@@ -137,7 +137,8 @@ const MAX_DAYS_AGO = 60;
 
 /**
  * The Plant's details, for adding (with "Last watered?", in days before today) or editing.
- * Shows the refusal message if `onSave` throws.
+ * Shows the refusal message if `onSave` throws. Pass `species` and `onChangeSpecies` to
+ * control the Species from outside (e.g. from Identification).
  */
 export function PlantForm({
   rooms,
@@ -146,6 +147,8 @@ export function PlantForm({
   saveTitle,
   onSave,
   onCancel,
+  species: controlledSpecies,
+  onChangeSpecies,
 }: {
   rooms: Room[];
   initial: Partial<PlantDetails>;
@@ -153,10 +156,14 @@ export function PlantForm({
   saveTitle: string;
   onSave: (details: PlantDetails, lastWateredDaysAgo: number) => Promise<void>;
   onCancel: () => void;
+  species?: Species | null;
+  onChangeSpecies?: (species: Species | null) => void;
 }) {
   const [roomId, setRoomId] = useState<string | null>(initial.roomId ?? rooms[0]?.id ?? null);
   const [name, setName] = useState(initial.name ?? '');
-  const [species, setSpecies] = useState<Species | null>(initial.species ?? null);
+  const [ownSpecies, setOwnSpecies] = useState<Species | null>(initial.species ?? null);
+  const species = controlledSpecies !== undefined ? controlledSpecies : ownSpecies;
+  const setSpecies = onChangeSpecies ?? setOwnSpecies;
   const [speciesQuery, setSpeciesQuery] = useState('');
   const [description, setDescription] = useState(initial.description ?? '');
   const [summer, setSummer] = useState(initial.summerIntervalDays?.toString() ?? '7');
