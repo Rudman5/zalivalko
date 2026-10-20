@@ -23,7 +23,7 @@ export default function RootLayout() {
 
 function Routes() {
   const { session, isLoading: sessionLoading } = useSession();
-  const { household, isLoading: householdLoading, failed, refresh } = useMyHousehold();
+  const { displayName, household, isLoading: householdLoading, failed, refresh } = useMyHousehold();
   const isLoading = sessionLoading || (session !== null && householdLoading);
 
   // Keep the splash screen up until the stored session and the Household have been read.
@@ -33,10 +33,11 @@ function Routes() {
   if (isLoading) return null;
 
   const signedIn = session !== null;
+  const hasName = displayName !== null;
   const inHousehold = household !== null;
 
-  // Without knowing whether the person has a Household, don't offer to create or join one.
-  if (signedIn && !inHousehold && failed) {
+  // Without knowing whether the person has a name or a Household, don't ask for one.
+  if (signedIn && (!hasName || !inHousehold) && failed) {
     return (
       <Screen>
         <ErrorText>{strings.householdErrors.loadFailed}</ErrorText>
@@ -47,15 +48,20 @@ function Routes() {
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={signedIn && inHousehold}>
+      <Stack.Protected guard={signedIn && hasName && inHousehold}>
         <Stack.Screen name="index" />
         <Stack.Screen name="rooms" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="leave-household" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && !inHousehold}>
+      <Stack.Protected guard={signedIn && hasName && !inHousehold}>
         <Stack.Screen name="welcome" />
         <Stack.Screen name="create-household" />
         <Stack.Screen name="join-household" />
+      </Stack.Protected>
+      {/* Asked once, right after the first sign-in. Changed later in Settings. */}
+      <Stack.Protected guard={signedIn && !hasName}>
+        <Stack.Screen name="choose-name" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />

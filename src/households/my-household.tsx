@@ -1,20 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { useSession } from '@/auth/session';
-import { getMyHousehold, type Household, type Member } from '@/data/households';
+import { getMyDisplayName, getMyHousehold, type Household, type Member } from '@/data/households';
 import { supabase } from '@/lib/supabase';
 
 type MyHouseholdState = {
+  /** The signed-in person's display name, or null until they choose one. */
+  displayName: string | null;
   household: Household | null;
   members: Member[];
   isLoading: boolean;
   /** True when the Household couldn't be loaded (e.g. no connection). */
   failed: boolean;
-  /** Reloads the Household, e.g. after creating or joining one. */
+  /** Reloads the Household and display name, e.g. after creating, joining or leaving. */
   refresh: () => Promise<void>;
 };
 
 const MyHouseholdContext = createContext<MyHouseholdState>({
+  displayName: null,
   household: null,
   members: [],
   isLoading: true,
@@ -22,11 +25,15 @@ const MyHouseholdContext = createContext<MyHouseholdState>({
   refresh: async () => {},
 });
 
-/** Provides the signed-in person's Household and its Members, reloaded whenever the person changes. */
+/**
+ * Provides the signed-in person's display name, Household and its Members, reloaded whenever
+ * the person changes.
+ */
 export function MyHouseholdProvider({ children }: { children: ReactNode }) {
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const [state, setState] = useState<Omit<MyHouseholdState, 'refresh'>>({
+    displayName: null,
     household: null,
     members: [],
     isLoading: true,
@@ -35,12 +42,16 @@ export function MyHouseholdProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!userId) {
-      setState({ household: null, members: [], isLoading: false, failed: false });
+      setState({ displayName: null, household: null, members: [], isLoading: false, failed: false });
       return;
     }
     try {
-      const mine = await getMyHousehold(supabase);
+      const [displayName, mine] = await Promise.all([
+        getMyDisplayName(supabase),
+        getMyHousehold(supabase),
+      ]);
       setState({
+        displayName,
         household: mine?.household ?? null,
         members: mine?.members ?? [],
         isLoading: false,
@@ -52,7 +63,7 @@ export function MyHouseholdProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   useEffect(() => {
-    setState({ household: null, members: [], isLoading: true, failed: false });
+    setState({ displayName: null, household: null, members: [], isLoading: true, failed: false });
     refresh();
   }, [refresh]);
 

@@ -1,0 +1,175 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  createHousehold,
+  getMyHousehold,
+  HouseholdError,
+  joinHousehold,
+  leaveHousehold,
+  removeMember,
+} from '../../src/data/households.ts';
+import { admin, resetData, signInAsNewPerson } from './helpers.ts';
+
+beforeEach(resetData);
+
+// Ana creates the Flat; Bor and Cene join it.
+async function flatOfThree() {
+  const ana = await signInAsNewPerson();
+  const flat = await createHousehold(ana.client, 'Flat');
+  const bor = await signInAsNewPerson();
+  await joinHousehold(bor.client, flat.inviteCode);
+  const cene = await signInAsNewPerson();
+  await joinHousehold(cene.client, flat.inviteCode);
+  return { ana, flat, bor, cene };
+}
+
+async function memberIds(client: Parameters<typeof getMyHousehold>[0]) {
+  return (await getMyHousehold(client))?.members.map((m) => m.id);
+}
+
+describe('leaving a Household', () => {
+  it('takes the Member out, leaving the others in the Household', async () => {
+    const { ana, flat, bor, cene } = await flatOfThree();
+
+    const result = await leaveHousehold(bor.client);
+
+    expect(result).toEqual({ householdDeleted: false });
+    expect(await getMyHousehold(bor.client)).toBeNull();
+    expect(await memberIds(ana.client)).toEqual([ana.id, cene.id]);
+    expect((await getMyHousehold(cene.client))?.household).toEqual(flat);
+  });
+
+  it('lets the creator leave too, and the person who left can join another Household', async () => {
+    const { ana, bor, cene } = await flatOfThree();
+    const dan = await signInAsNewPerson();
+    const cottage = await createHousehold(dan.client, 'Cottage');
+
+    await leaveHousehold(ana.client);
+    await joinHousehold(ana.client, cottage.inviteCode);
+
+    expect((await getMyHousehold(ana.client))?.household).toEqual(cottage);
+    expect(await memberIds(bor.client)).toEqual([bor.id, cene.id]);
+  });
+
+  it('refuses when the person has no Household', async () => {
+    const loner = await signInAsNewPerson();
+
+    await expect(leaveHousehold(loner.client)).rejects.toEqual(new HouseholdError('not_in_household'));
+  });
+});
+
+describe('removing a Member', () => {
+  it("lets the creator remove a Member, who loses access to the Household", async () => {
+    const { ana, bor, cene } = await flatOfThree();
+
+    await removeMember(ana.client, bor.id);
+
+    expect(await getMyHousehold(bor.client)).toBeNull();
+    expect(await memberIds(ana.client)).toEqual([ana.id, cene.id]);
+    expect(await memberIds(cene.client)).toEqual([ana.id, cene.id]);
+  });
+
+  it('refuses a Member who is not the creator', async () => {
+    const { ana, bor, cene } = await flatOfThree();
+
+    await expect(removeMember(bor.client, cene.id)).rejects.toEqual(
+      new HouseholdError('not_household_creator'),
+    );
+    await expect(removeMember(bor.client, ana.id)).rejects.toEqual(
+      new HouseholdError('not_household_creator'),
+    );
+    expect(await memberIds(ana.client)).toEqual([ana.id, bor.id, cene.id]);
+  });
+
+  it("refuses to remove someone from another Household", async () => {
+    const { ana } = await flatOfThree();
+    const dan = await signInAsNewPerson();
+    const cottage = await createHousehold(dan.client, 'Cottage');
+    const eva = await signInAsNewPerson();
+    await joinHousehold(eva.client, cottage.inviteCode);
+
+    await expect(removeMember(ana.client, eva.id)).rejects.toEqual(
+      new HouseholdError('not_a_member'),
+    );
+    expect(await memberIds(dan.client)).toEqual([dan.id, eva.id]);
+  });
+
+  it('refuses the creator removing themselves; they leave instead', async () => {
+    const { ana, bor, cene } = await flatOfThree();
+
+    await expect(removeMember(ana.client, ana.id)).rejects.toEqual(
+      new HouseholdError('cannot_remove_yourself'),
+    );
+    expect(await memberIds(bor.client)).toEqual([ana.id, bor.id, cene.id]);
+  });
+
+  it('is no longer possible for anyone once the creator has left', async () => {
+    const { ana, flat, bor, cene } = await flatOfThree();
+    await leaveHousehold(ana.client);
+    await joinHousehold(ana.client, flat.inviteCode);
+
+    await expect(removeMember(ana.client, bor.id)).rejects.toEqual(
+      new HouseholdError('not_household_creator'),
+    );
+    expect(await memberIds(cene.client)).toEqual([bor.id, cene.id, ana.id]);
+  });
+});
+
+describe('the last Member leaving', () => {
+  // Photos can't be seeded through the app yet, so the secret key puts one where Plant photos live.
+  async function seedPhoto(householdId: string): Promise<string> {
+    const path = `${householdId}/${crypto.randomUUID()}/${crypto.randomUUID()}.jpg`;
+    const { error } = await admin.storage
+      .from('plant-photos')
+      .upload(path, new Uint8Array([0xff, 0xd8, 0xff]), { contentType: 'image/jpeg' });
+    if (error) throw error;
+    return path;
+  }
+
+  it('is refused without confirming that the Household will be deleted', async () => {
+    const ana = await signInAsNewPerson();
+    const flat = await createHousehold(ana.client, 'Flat');
+
+    await expect(leaveHousehold(ana.client)).rejects.toEqual(
+      new HouseholdError('household_would_be_deleted'),
+    );
+    expect((await getMyHousehold(ana.client))?.household).toEqual(flat);
+  });
+
+  it('deletes the Household and its photos once confirmed', async () => {
+    const ana = await signInAsNewPerson();
+    const flat = await createHousehold(ana.client, 'Flat');
+    const bor = await signInAsNewPerson();
+    await joinHousehold(bor.client, flat.inviteCode);
+    const photo = await seedPhoto(flat.id);
+    const dan = await signInAsNewPerson();
+    const cottage = await createHousehold(dan.client, 'Cottage');
+    const cottagePhoto = await seedPhoto(cottage.id);
+    await leaveHousehold(bor.client);
+
+    const result = await leaveHousehold(ana.client, { deleteHousehold: true });
+
+    expect(result).toEqual({ householdDeleted: true });
+    expect(await getMyHousehold(ana.client)).toBeNull();
+    // Nobody can join it any more: its invite code no longer exists.
+    const eva = await signInAsNewPerson();
+    await expect(joinHousehold(eva.client, flat.inviteCode)).rejects.toEqual(
+      new HouseholdError('invalid_invite_code'),
+    );
+    // No Member can see Storage objects of a deleted Household, so check them directly.
+    expect((await admin.storage.from('plant-photos').download(photo)).error).not.toBeNull();
+    expect((await admin.storage.from('plant-photos').download(cottagePhoto)).error).toBeNull();
+    expect((await getMyHousehold(dan.client))?.household).toEqual(cottage);
+  });
+
+  it('only leaves when other Members remain, even if deletion was confirmed', async () => {
+    const { ana, flat, bor, cene } = await flatOfThree();
+    const photo = await seedPhoto(flat.id);
+
+    const result = await leaveHousehold(bor.client, { deleteHousehold: true });
+
+    expect(result).toEqual({ householdDeleted: false });
+    expect(await memberIds(cene.client)).toEqual([ana.id, cene.id]);
+    expect((await admin.storage.from('plant-photos').download(photo)).error).toBeNull();
+  });
+});

@@ -61,12 +61,28 @@ export async function readEmailedCode(email: string): Promise<string> {
   throw new Error(`No email arrived for ${email}`);
 }
 
-/** Deletes every Household and everyone. Call from beforeEach in each integration test file. */
+/** Deletes every photo, Household and everyone. Call from beforeEach in each integration test file. */
 export async function resetData(): Promise<void> {
+  // Storage first, through the Storage API: SQL can't delete Storage objects.
+  await removeAllPhotos('');
   // Households cascade to their Members and everything else they own.
   const { error: householdsError } = await admin.from('households').delete().not('id', 'is', null);
   if (householdsError) throw householdsError;
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (error) throw error;
   for (const user of data.users) await admin.auth.admin.deleteUser(user.id);
+}
+
+async function removeAllPhotos(prefix: string): Promise<void> {
+  const bucket = admin.storage.from('plant-photos');
+  const { data: items, error } = await bucket.list(prefix, { limit: 1000 });
+  if (error) throw error;
+  const path = (name: string) => (prefix ? `${prefix}/${name}` : name);
+  // list() is one level deep; folders come back with a null id.
+  for (const folder of items.filter((i) => i.id === null)) await removeAllPhotos(path(folder.name));
+  const files = items.filter((i) => i.id !== null).map((i) => path(i.name));
+  if (files.length > 0) {
+    const { error: removeError } = await bucket.remove(files);
+    if (removeError) throw removeError;
+  }
 }

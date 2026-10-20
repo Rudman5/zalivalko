@@ -57,6 +57,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"profiles": {
+                  Row: {
+                    "display_name": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "display_name": string,"user_id": string
+                  }
+                  Update: {
+                    "display_name"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"rooms": {
                   Row: {
                     "created_at": string,"household_id": string,"id": string,"name": string
@@ -113,7 +127,16 @@ isOneToOne: false
         to: "households"
         isOneToOne: true
         isSetofReturn: false
-      } }
+      } },
+"leave_household":
+{ Args: { "delete_household"?: boolean,"member_id": string }; Returns: string
+                           },
+"remove_member":
+{ Args: { "member_id": string }; Returns: undefined
+                           },
+"set_display_name":
+{ Args: { "display_name": string }; Returns: string
+                           }
           }
           Enums: {
             [_ in never]: never

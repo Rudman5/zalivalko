@@ -99,9 +99,10 @@ export function Button({
   title: string;
   onPress: () => void;
   busy?: boolean;
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'danger';
 }) {
-  const primary = variant === 'primary';
+  const filled = variant !== 'secondary';
+  const color = variant === 'danger' ? danger : accent;
   return (
     <Pressable
       accessibilityRole="button"
@@ -109,13 +110,13 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        primary ? { backgroundColor: accent } : { borderColor: accent, borderWidth: 1 },
+        filled ? { backgroundColor: color } : { borderColor: color, borderWidth: 1 },
         (pressed || busy) && { opacity: 0.7 },
       ]}>
       {busy ? (
-        <ActivityIndicator color={primary ? '#FFFFFF' : accent} />
+        <ActivityIndicator color={filled ? '#FFFFFF' : color} />
       ) : (
-        <Text style={[styles.buttonText, { color: primary ? '#FFFFFF' : accent }]}>{title}</Text>
+        <Text style={[styles.buttonText, { color: filled ? '#FFFFFF' : color }]}>{title}</Text>
       )}
     </Pressable>
   );
