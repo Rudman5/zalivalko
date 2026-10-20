@@ -4,8 +4,9 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
+    "dev": "supabase start && node scripts/write-env-local.mjs && expo start --clear",
     "start": "expo start",
-    "android": "expo start --android",
+    "env:local": "node scripts/write-env-local.mjs",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",

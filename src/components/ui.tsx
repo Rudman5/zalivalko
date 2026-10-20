@@ -1,0 +1,116 @@
+import type { ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useColorScheme,
+  View,
+  type TextInputProps,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+// Content never stretches wider than this, so screens read well on tablets too.
+const MAX_CONTENT_WIDTH = 520;
+
+const palette = {
+  light: { background: '#F6F8F4', text: '#1B2A1E', muted: '#5A6B5D', border: '#C9D3C9', field: '#FFFFFF' },
+  dark: { background: '#101612', text: '#E7EFE8', muted: '#9DB0A0', border: '#334037', field: '#18211B' },
+};
+const accent = '#2E7D4F';
+const danger = '#C0392B';
+
+export function useColors() {
+  return palette[useColorScheme() === 'dark' ? 'dark' : 'light'];
+}
+
+/** A centred, scrollable column that is full width on phones and capped on tablets. */
+export function Screen({ children }: { children: ReactNode }) {
+  const colors = useColors();
+  return (
+    <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
+      <KeyboardAvoidingView
+        style={styles.fill}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.column}>{children}</View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+export function Title({ children }: { children: ReactNode }) {
+  return <Text style={[styles.title, { color: useColors().text }]}>{children}</Text>;
+}
+
+export function Body({ children, muted }: { children: ReactNode; muted?: boolean }) {
+  const colors = useColors();
+  return <Text style={[styles.body, { color: muted ? colors.muted : colors.text }]}>{children}</Text>;
+}
+
+export function ErrorText({ children }: { children: ReactNode }) {
+  return <Text style={[styles.body, { color: danger }]}>{children}</Text>;
+}
+
+export function Field({ label, ...input }: TextInputProps & { label: string }) {
+  const colors = useColors();
+  return (
+    <View style={styles.field}>
+      <Text style={[styles.label, { color: colors.muted }]}>{label}</Text>
+      <TextInput
+        placeholderTextColor={colors.muted}
+        {...input}
+        style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.field }]}
+      />
+    </View>
+  );
+}
+
+export function Button({
+  title,
+  onPress,
+  busy,
+  variant = 'primary',
+}: {
+  title: string;
+  onPress: () => void;
+  busy?: boolean;
+  variant?: 'primary' | 'secondary';
+}) {
+  const primary = variant === 'primary';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={busy}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        primary ? { backgroundColor: accent } : { borderColor: accent, borderWidth: 1 },
+        (pressed || busy) && { opacity: 0.7 },
+      ]}>
+      {busy ? (
+        <ActivityIndicator color={primary ? '#FFFFFF' : accent} />
+      ) : (
+        <Text style={[styles.buttonText, { color: primary ? '#FFFFFF' : accent }]}>{title}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', gap: 16 },
+  title: { fontSize: 28, fontWeight: '700' },
+  body: { fontSize: 16, lineHeight: 22 },
+  field: { gap: 6 },
+  label: { fontSize: 14, fontWeight: '600' },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 18 },
+  button: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', minHeight: 50, justifyContent: 'center' },
+  buttonText: { fontSize: 17, fontWeight: '600' },
+});
