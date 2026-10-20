@@ -126,6 +126,19 @@ export const strings = {
     intervalInvalid: 'Enter a whole number of days from 1 to 365.',
     lastWateredInFuture: "The last Watering can't be in the future.",
     roomGone: 'That Room no longer exists. Choose another.',
+    speciesInvalid: 'Choose a Species from the suggestions, or leave it empty.',
+  },
+  species: {
+    label: 'Species (optional)',
+    placeholder: 'Type a scientific or common name',
+    searching: 'Searching…',
+    noMatches: 'No Species matches. Try another name, or leave it empty.',
+    searchFailed: "Couldn't load suggestions. Check your connection.",
+    typeMore: 'Type at least 2 letters.',
+    change: 'Change',
+    clear: 'Remove',
+    clearLabel: (name: string) => `Remove Species ${name}`,
+    poweredByPlantNet: 'Powered by Pl@ntNet',
   },
   photo: {
     label: 'Photo (optional)',
@@ -147,6 +160,7 @@ export const strings = {
   },
   plant: {
     room: 'Room',
+    species: 'Species',
     lastWatered: 'Last watered',
     interval: 'Watering interval',
     intervals: (summer: number, winter: number) =>

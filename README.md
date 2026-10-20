@@ -55,9 +55,11 @@ Two Vitest projects run in one `pnpm test`:
 - **unit**: `src/**/*.test.ts`, the Watering rules. No device or network.
 - **integration**: `tests/integration/**/*.test.ts`, against the running local Supabase. `tests/integration/helpers.ts` has `signInAsNewPerson()` (a client signed in with a real one-time code), `admin` (bypasses row-level security, for seeding only) and `resetData()` (call from `beforeEach`). Assert through the person's own client, never through `admin`. Each data access function in `src/data/` takes a client, so tests call the same functions the app does.
 
-Every table is scoped to a Household by row-level security, using `private.my_household_id()` in its policies. Writes that must check rules (creating or joining a Household) go through Postgres functions called with `rpc`.
+Every table except `species` (Pl@ntNet's species list, the same for everyone) is scoped to a Household by row-level security, using `private.my_household_id()` in its policies. Writes that must check rules (creating or joining a Household) go through Postgres functions called with `rpc`.
 
 Leaving a Household goes through the `leave-household` Edge Function, because deleting the last Member's Household must also delete its photos, and SQL can't delete Storage objects. Plant photos live in the private `plant-photos` bucket under `<household_id>/`.
+
+Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list.
 
 Screens, notifications and the camera are checked by hand on an Android phone and tablet.
 
@@ -68,3 +70,31 @@ Every 5 minutes pg_cron calls the `send-reminders` Edge Function (URL and shared
 Locally, `supabase/functions/.env` points `EXPO_PUSH_URL` at the fake push server the integration tests start on port 48100. To get real Reminders on a phone from local Supabase, delete that line and restart Supabase.
 
 Push doesn't work in Expo Go. It needs a development build (`expo-dev-client`, built with EAS) with an EAS project id (`eas init`) and FCM V1 credentials uploaded with `eas credentials`. Hosted, set the function's `CRON_SECRET` with `supabase secrets set`, and the Vault secrets `functions_base_url` and `cron_secret` in the SQL editor.
+
+## Species list (Pl@ntNet)
+
+Typing a Plant's Species autocompletes from a copy of Pl@ntNet's species list in the `species` table. The `refresh-species` Edge Function loads it, replacing the previous copy, and keeps the old copy if Pl@ntNet fails part-way. Until it has run, there are no suggestions. Pl@ntNet takes its API key in the query string, so the key lives only in the function's `PLANTNET_API_KEY` secret, never in the app. Get a key at https://my.plantnet.org (free tier). The app shows the "Powered by Pl@ntNet" credit wherever the list's data appears, as Pl@ntNet's terms require.
+
+Locally, put the key in `supabase/functions/.env` (not committed), restart Supabase, then run the function with the local service role key:
+
+```sh
+echo 'PLANTNET_API_KEY=your-key' >> supabase/functions/.env
+pnpm db:stop && pnpm db:start
+pnpm exec supabase status -o env | grep SERVICE_ROLE_KEY
+curl -X POST http://127.0.0.1:54321/functions/v1/refresh-species -H "Authorization: Bearer <SERVICE_ROLE_KEY>"
+# {"species":12345}
+```
+
+`PLANTNET_API_URL` in the same file points the function at another address, such as a fake Pl@ntNet (from the edge runtime, the host is `host.docker.internal`).
+
+On the hosted project, set the secret, deploy, and run it with the project's service role or secret key:
+
+```sh
+pnpm exec supabase secrets set PLANTNET_API_KEY=your-key
+pnpm exec supabase functions deploy refresh-species --use-api
+curl -X POST https://<project-ref>.supabase.co/functions/v1/refresh-species -H "Authorization: Bearer <service-role-key>"
+```
+
+Re-run it now and then (monthly is plenty) to pick up changes to Pl@ntNet's list. To schedule it, use pg_cron and pg_net as for the other scheduled functions, with the key kept in Vault.
+
+It answers `200 {species}` with the list's size, `403` without the service key, `502 {error: 'plantnet_failed', status}` when Pl@ntNet refuses or fails, and `503 {error: 'not_configured'}` without `PLANTNET_API_KEY`.

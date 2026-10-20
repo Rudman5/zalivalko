@@ -79,14 +79,14 @@ isOneToOne: false
                   ]
                 },"plants": {
                   Row: {
-                    "created_at": string,"description": string,"household_id": string,"id": string,"name": string,"photo_path": string | null,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
+                    "created_at": string,"description": string,"household_id": string,"id": string,"name": string,"photo_path": string | null,"room_id": string,"species_common_name": string | null,"species_scientific_name": string | null,"summer_interval_days": number,"winter_interval_days": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name": string,"photo_path"?: string | null,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
+                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name": string,"photo_path"?: string | null,"room_id": string,"species_common_name"?: string | null,"species_scientific_name"?: string | null,"summer_interval_days": number,"winter_interval_days": number
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name"?: string,"photo_path"?: string | null,"room_id"?: string,"summer_interval_days"?: number,"winter_interval_days"?: number
+                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name"?: string,"photo_path"?: string | null,"room_id"?: string,"species_common_name"?: string | null,"species_scientific_name"?: string | null,"summer_interval_days"?: number,"winter_interval_days"?: number
                   }
                   Relationships: [
                     {
@@ -163,6 +163,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"species": {
+                  Row: {
+                    "common_names": (string)[],"refreshed_at": string,"scientific_name": string,"search_text": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "common_names"?: (string)[],"refreshed_at": string,"scientific_name": string,"search_text"?: never
+                  }
+                  Update: {
+                    "common_names"?: (string)[],"refreshed_at"?: string,"scientific_name"?: string,"search_text"?: never
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"waterings": {
                   Row: {
                     "household_id": string,"id": string,"member_id": string | null,"plant_id": string,"watered_at": string
@@ -210,7 +224,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "create_plant":
-{ Args: { "description": string,"last_watered_at": string,"name": string,"room_id": string,"summer_interval_days": number,"winter_interval_days": number }; Returns: string
+{ Args: { "description": string,"last_watered_at": string,"name": string,"room_id": string,"species_common_name"?: string,"species_scientific_name"?: string,"summer_interval_days": number,"winter_interval_days": number }; Returns: string
                            },
 "delete_room":
 { Args: { "room_id": string }; Returns: undefined
@@ -242,6 +256,17 @@ isOneToOne: false
                            },
 "remove_member":
 { Args: { "member_id": string }; Returns: undefined
+                           },
+"remove_species_not_refreshed_since":
+{ Args: { "refreshed_at": string }; Returns: number
+                           },
+"save_species":
+{ Args: { "refreshed_at": string,"species_page": Json }; Returns: number
+                           },
+"search_species":
+{ Args: { "max_results"?: number,"query": string }; Returns: {
+              "common_name": string,"scientific_name": string
+            }[]
                            },
 "set_display_name":
 { Args: { "display_name": string }; Returns: string

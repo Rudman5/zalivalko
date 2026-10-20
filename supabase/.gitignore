@@ -6,3 +6,6 @@
 .env.keys
 .env.local
 .env.*.local
+
+# Edge Function secrets (e.g. PLANTNET_API_KEY)
+functions/.env
