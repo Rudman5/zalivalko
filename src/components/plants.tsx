@@ -90,6 +90,8 @@ function messageFor(e: unknown): string {
       return f.descriptionTooLong;
     case 'watering_interval_invalid':
       return f.intervalInvalid;
+    case 'species_invalid':
+      return f.speciesInvalid;
     case 'last_watered_in_future':
       return f.lastWateredInFuture;
     case 'room_not_found':

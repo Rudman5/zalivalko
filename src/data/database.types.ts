@@ -59,14 +59,14 @@ isOneToOne: false
                   ]
                 },"plants": {
                   Row: {
-                    "created_at": string,"description": string,"household_id": string,"id": string,"name": string,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
+                    "created_at": string,"description": string,"household_id": string,"id": string,"name": string,"room_id": string,"species_common_name": string | null,"species_scientific_name": string | null,"summer_interval_days": number,"winter_interval_days": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name": string,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
+                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name": string,"room_id": string,"species_common_name"?: string | null,"species_scientific_name"?: string | null,"summer_interval_days": number,"winter_interval_days": number
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name"?: string,"room_id"?: string,"summer_interval_days"?: number,"winter_interval_days"?: number
+                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name"?: string,"room_id"?: string,"species_common_name"?: string | null,"species_scientific_name"?: string | null,"summer_interval_days"?: number,"winter_interval_days"?: number
                   }
                   Relationships: [
                     {
@@ -164,7 +164,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "create_plant":
-{ Args: { "description": string,"last_watered_at": string,"name": string,"room_id": string,"summer_interval_days": number,"winter_interval_days": number }; Returns: string
+{ Args: { "description": string,"last_watered_at": string,"name": string,"room_id": string,"species_common_name"?: string,"species_scientific_name"?: string,"summer_interval_days": number,"winter_interval_days": number }; Returns: string
                            },
 "delete_room":
 { Args: { "room_id": string }; Returns: undefined

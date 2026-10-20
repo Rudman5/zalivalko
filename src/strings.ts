@@ -107,6 +107,7 @@ export const strings = {
     intervalInvalid: 'Enter a whole number of days from 1 to 365.',
     lastWateredInFuture: "The last Watering can't be in the future.",
     roomGone: 'That Room no longer exists. Choose another.',
+    speciesInvalid: 'Choose a Species from the suggestions, or leave it empty.',
   },
   plant: {
     room: 'Room',
