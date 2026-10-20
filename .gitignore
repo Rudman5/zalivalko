@@ -30,6 +30,14 @@ yarn-error.*
 
 # local env files
 .env*.local
+.env
+
+# Android install secrets: Firebase config and service account keys live in EAS, never in git
+google-services.json
+*firebase-adminsdk*.json
+*service-account*.json
+*.apk
+*.aab
 
 # typescript
 *.tsbuildinfo
