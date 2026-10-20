@@ -1,3 +1,4 @@
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createHousehold, joinHousehold } from '../../src/data/households.ts';
@@ -176,6 +177,15 @@ describe('refreshing the species list from Pl@ntNet', () => {
 
     expect(error).not.toBeNull();
     expect(await searchSpecies(client, 'fake')).toEqual([]);
+  });
+
+  it("can't be started by a Member through the refresh-species function", async () => {
+    const { client } = await signInAsNewPerson();
+
+    const { error } = await client.functions.invoke('refresh-species', { method: 'POST' });
+
+    expect(error).toBeInstanceOf(FunctionsHttpError);
+    expect((error as FunctionsHttpError).context.status).toBe(403);
   });
 });
 
