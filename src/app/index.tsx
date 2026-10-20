@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useLiveData } from '@/components/live';
 import { PlantPhoto, usePhotoUrls } from '@/components/photos';
 import { Chips } from '@/components/plants';
 import { Body, Button, ErrorText, TextButton, useColors } from '@/components/ui';
@@ -22,6 +23,7 @@ import { useMyHousehold } from '@/households/my-household';
 import { formatDay, localDay, today as todayHere } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
+import { withPending } from '@/watering-queue/pending';
 import {
   addDays,
   agenda,
@@ -83,6 +85,8 @@ export default function AgendaScreen() {
   }, [refreshHousehold]);
 
   const { busyPlantId, water, undo, toast } = useWateringActions(reload);
+  // Other Members' changes, and Watered taps not sent yet.
+  const pending = useLiveData(reload);
 
   // Pick up Plants added or changed since the screen was last shown.
   useFocusEffect(
@@ -103,7 +107,7 @@ export default function AgendaScreen() {
   // A Room that was deleted since can't stay selected.
   const filter = rooms.some((r) => r.id === roomFilter) ? roomFilter : ALL;
   const roomNames = new Map(rooms.map((r) => [r.id, r.name]));
-  const rows = (data?.plants ?? [])
+  const rows = withPending(data?.plants ?? [], pending)
     .filter((p) => filter === ALL || p.roomId === filter)
     .map((p) => toAgendaRow(p, roomNames, today, winter));
   const groups = agenda(rows, today, winter);

@@ -45,8 +45,27 @@ export function toWatering(row: WateringRow): Watering {
   return { id: row.id, wateredAt: new Date(row.watered_at).toISOString(), memberId: row.member_id };
 }
 
-/** Records that the signed-in Member watered a Plant just now. Allowed any time, even before it's due. */
-export async function waterPlant(client: Client, plantId: string): Promise<Watering> {
+/** A Watering as tapped on the device, before the server has it. */
+export type Tap = {
+  /** Generated on the device, so sending the same tap again records it once. */
+  id: string;
+  /** When the Member tapped Watered, as an ISO instant. */
+  wateredAt: string;
+};
+
+/**
+ * Records that the signed-in Member watered a Plant. Allowed any time, even before it's due.
+ * Without a `tap` it's recorded as now; with one, at the tap's time and id, once however often
+ * it's sent (the offline Watering queue sends taps this way).
+ */
+export async function waterPlant(client: Client, plantId: string, tap?: Tap): Promise<Watering> {
+  if (tap) {
+    const { data, error } = await client
+      .rpc('record_watering', { watering_id: tap.id, plant_id: plantId, watered_at: tap.wateredAt })
+      .single();
+    if (error) fail(error);
+    return toWatering(data);
+  }
   const { data, error } = await client
     .from('waterings')
     .insert({ plant_id: plantId })
