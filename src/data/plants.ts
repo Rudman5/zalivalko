@@ -1,14 +1,10 @@
 import type { Client } from './households.ts';
+import { toWatering, type Watering } from './waterings.ts';
+
+export type { Watering };
 
 // Typed queries and mutations for the signed-in Member's Plants. Row-level security limits
 // every call to their own Household.
-
-export type Watering = {
-  /** When it happened, as an ISO instant. */
-  wateredAt: string;
-  /** Who watered. Null if that person's account has since been deleted. */
-  memberId: string | null;
-};
 
 export type Plant = {
   id: string;
@@ -19,6 +15,8 @@ export type Plant = {
   winterIntervalDays: number;
   /** The most recent Watering. Every Plant gets one when it is added. */
   lastWatering: Watering | null;
+  /** The Watering before the last, or null if there's only one (which can't be undone). */
+  previousWatering: Watering | null;
   /** Where its photo is stored, if it has one. Show it with `photoUrls`. */
   photoPath: string | null;
 };
@@ -74,7 +72,7 @@ function fail(error: PostgrestError): never {
 }
 
 const plantColumns =
-  'id, room_id, name, description, summer_interval_days, winter_interval_days, photo_path, waterings(watered_at, member_id)';
+  'id, room_id, name, description, summer_interval_days, winter_interval_days, photo_path, waterings(id, watered_at, member_id)';
 
 type PlantRow = {
   id: string;
@@ -84,11 +82,11 @@ type PlantRow = {
   summer_interval_days: number;
   winter_interval_days: number;
   photo_path: string | null;
-  waterings: { watered_at: string; member_id: string | null }[];
+  waterings: { id: string; watered_at: string; member_id: string | null }[];
 };
 
 function toPlant(row: PlantRow): Plant {
-  const last = row.waterings[0];
+  const [last, previous] = row.waterings;
   return {
     id: row.id,
     roomId: row.room_id,
@@ -96,18 +94,20 @@ function toPlant(row: PlantRow): Plant {
     description: row.description,
     summerIntervalDays: row.summer_interval_days,
     winterIntervalDays: row.winter_interval_days,
-    lastWatering: last ? { wateredAt: new Date(last.watered_at).toISOString(), memberId: last.member_id } : null,
+    lastWatering: last ? toWatering(last) : null,
+    previousWatering: previous ? toWatering(previous) : null,
     photoPath: row.photo_path,
   };
 }
 
-// Only the latest Watering of each Plant comes along.
+// Only the latest two Waterings of each Plant come along.
 function selectPlants(client: Client) {
   return client
     .from('plants')
     .select(plantColumns)
     .order('watered_at', { referencedTable: 'waterings', ascending: false })
-    .limit(1, { referencedTable: 'waterings' });
+    .order('id', { referencedTable: 'waterings', ascending: false })
+    .limit(2, { referencedTable: 'waterings' });
 }
 
 /** The Household's Plants, by Name. */

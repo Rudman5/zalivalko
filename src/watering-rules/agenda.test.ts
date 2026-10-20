@@ -55,3 +55,46 @@ describe('agenda', () => {
     ]);
   });
 });
+
+describe('agenda after a Watering', () => {
+  const fern = (lastWateredOn: string, previousWateredOn: string | null) => ({
+    name: 'Fern',
+    lastWateredOn,
+    previousWateredOn,
+    intervals: { summer: 3, winter: 6 },
+  });
+
+  it('moves a Plant watered today, even before it was due, to Watered today with its new Due date', () => {
+    // Watered 28 Oct, so due 31 Oct; watered again early, on 30 Oct.
+    const groups = agenda([fern('2026-10-30', '2026-10-28')], today, DEFAULT_WINTER);
+
+    expect(groups.wateredToday.map((e) => [e.plant.name, e.dueDate, e.status])).toEqual([
+      ['Fern', '2026-11-02', { kind: 'upcoming', days: 3 }],
+    ]);
+    expect(groups.tomorrow).toEqual([]);
+  });
+
+  it('puts the Plant back in Overdue, as overdue as before, once that Watering is undone', () => {
+    // Its previous Watering, on 24 Oct, made it due 27 Oct.
+    const groups = agenda([fern('2026-10-24', null)], today, DEFAULT_WINTER);
+
+    expect(groups.wateredToday).toEqual([]);
+    expect(groups.overdue.map((e) => [e.dueDate, e.status])).toEqual([
+      ['2026-10-27', { kind: 'overdue', days: 3 }],
+    ]);
+  });
+
+  it('leaves a Plant whose only Watering is today (added today) in its group by Due date, as there is nothing to undo', () => {
+    const groups = agenda([fern('2026-10-30', null)], today, DEFAULT_WINTER);
+
+    expect(groups.wateredToday).toEqual([]);
+    expect(groups.thisWeek.map((e) => e.dueDate)).toEqual(['2026-11-02']);
+  });
+
+  it('does not count a Watering yesterday as Watered today', () => {
+    const groups = agenda([fern('2026-10-29', '2026-10-26')], today, DEFAULT_WINTER);
+
+    expect(groups.wateredToday).toEqual([]);
+    expect(groups.thisWeek.map((e) => e.dueDate)).toEqual(['2026-11-01']);
+  });
+});

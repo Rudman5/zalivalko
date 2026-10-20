@@ -14,6 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PlantPhoto, usePhotoUrls } from '@/components/photos';
 import { Chips } from '@/components/plants';
 import { Body, Button, ErrorText, TextButton, useColors } from '@/components/ui';
+import { RoundWaterButton, useWateringActions, wateredByName } from '@/components/watering';
+import type { Member } from '@/data/households';
 import { listPlants, type Plant } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
 import { useMyHousehold } from '@/households/my-household';
@@ -35,7 +37,7 @@ const ALL = 'all';
 
 // Wide enough for the three Agenda columns (tablets, and phones in landscape).
 const COLUMNS_FROM_WIDTH = 720;
-const COLUMNS: AgendaGroup[][] = [['overdue', 'today'], ['tomorrow', 'thisWeek'], ['later']];
+const COLUMNS: AgendaGroup[][] = [['overdue', 'today', 'wateredToday'], ['tomorrow', 'thisWeek'], ['later']];
 
 type AgendaRow = AgendaPlant & { plant: Plant; roomName: string };
 
@@ -48,14 +50,22 @@ function toAgendaRow(plant: Plant, rooms: Map<string, string>, today: string): A
   const lastWateredOn = plant.lastWatering
     ? localDay(new Date(plant.lastWatering.wateredAt))
     : addDays(today, -(isInWinter(today, winter) ? intervals.winter : intervals.summer));
-  return { name: plant.name, lastWateredOn, intervals, plant, roomName: rooms.get(plant.roomId) ?? '' };
+  const previousWateredOn = plant.previousWatering ? localDay(new Date(plant.previousWatering.wateredAt)) : null;
+  return {
+    name: plant.name,
+    lastWateredOn,
+    previousWateredOn,
+    intervals,
+    plant,
+    roomName: rooms.get(plant.roomId) ?? '',
+  };
 }
 
 /** The main screen: the Household's Plants grouped by when they're due. */
 export default function AgendaScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
-  const { household } = useMyHousehold();
+  const { household, members, refresh: refreshHousehold } = useMyHousehold();
   const [data, setData] = useState<{ plants: Plant[]; rooms: Room[] } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -63,6 +73,8 @@ export default function AgendaScreen() {
   const photoUrls = usePhotoUrls((data?.plants ?? []).map((p) => p.photoPath));
 
   const reload = useCallback(async () => {
+    // Members who joined since can have watered: pick up their names.
+    refreshHousehold();
     try {
       const [plants, rooms] = await Promise.all([listPlants(supabase), listRooms(supabase)]);
       setData({ plants, rooms });
@@ -70,7 +82,9 @@ export default function AgendaScreen() {
     } catch {
       setLoadFailed(true);
     }
-  }, []);
+  }, [refreshHousehold]);
+
+  const { busyPlantId, water, undo, toast } = useWateringActions(reload);
 
   // Pick up Plants added or changed since the screen was last shown.
   useFocusEffect(
@@ -98,10 +112,20 @@ export default function AgendaScreen() {
 
   function renderGroup(group: AgendaGroup) {
     const entries = groups[group];
-    const accent = group === 'overdue' ? colors.late : group === 'today' ? colors.due : colors.text;
+    // Only there once something has been watered today.
+    if (group === 'wateredToday' && entries.length === 0) return null;
+    const accent =
+      group === 'overdue'
+        ? colors.late
+        : group === 'today'
+          ? colors.due
+          : group === 'wateredToday'
+            ? colors.water
+            : colors.text;
+    const underlined = group === 'overdue' || group === 'today' || group === 'wateredToday';
     return (
       <View key={group} style={styles.group}>
-        <View style={[styles.groupHeader, { borderColor: group === 'overdue' || group === 'today' ? accent : colors.border }]}>
+        <View style={[styles.groupHeader, { borderColor: underlined ? accent : colors.border }]}>
           <Text accessibilityRole="header" style={[styles.groupTitle, { color: accent }]}>
             {t.groups[group]}
           </Text>
@@ -110,13 +134,23 @@ export default function AgendaScreen() {
         {entries.length === 0 ? (
           <Text style={[styles.none, { color: colors.muted }]}>{t.nothingHere}</Text>
         ) : (
-          entries.map((entry) => (
-            <AgendaRowView
-              key={entry.plant.plant.id}
-              entry={entry}
-              photoUrl={entry.plant.plant.photoPath ? photoUrls[entry.plant.plant.photoPath] : null}
-            />
-          ))
+          entries.map((entry) => {
+            const { plant } = entry.plant;
+            const watered = group === 'wateredToday';
+            return (
+              <AgendaRowView
+                key={plant.id}
+                entry={entry}
+                watered={watered}
+                members={members}
+                busy={busyPlantId === plant.id}
+                photoUrl={plant.photoPath ? photoUrls[plant.photoPath] : null}
+                onWaterPress={() =>
+                  watered && plant.lastWatering ? undo(plant.id, plant.lastWatering.id) : water(plant)
+                }
+              />
+            );
+          })
         )}
       </View>
     );
@@ -189,37 +223,61 @@ export default function AgendaScreen() {
           )}
         </View>
       </ScrollView>
+      {toast}
     </SafeAreaView>
   );
 }
 
+/** What an Agenda row says under the Plant's Name, after its Room. */
+function rowDetail(entry: AgendaEntry<AgendaRow>, watered: boolean, members: Member[]): string | null {
+  const { status } = entry;
+  if (watered) {
+    const by = t.wateredBy(wateredByName(members, entry.plant.plant.lastWatering?.memberId ?? null));
+    return status.kind === 'upcoming' ? `${by} · ${t.nextIn(status.days)}` : by;
+  }
+  if (status.kind === 'overdue') return t.overdueBy(status.days);
+  if (status.kind === 'upcoming' && status.days > 1) return t.inDays(status.days);
+  return null;
+}
+
 function AgendaRowView({
   entry,
+  watered,
+  members,
+  busy,
+  onWaterPress,
   photoUrl,
 }: {
   entry: AgendaEntry<AgendaRow>;
+  watered: boolean;
+  members: Member[];
+  busy: boolean;
+  onWaterPress: () => void;
   photoUrl: string | null | undefined;
 }) {
   const colors = useColors();
   const { plant, roomName } = entry.plant;
-  const days = entry.status.kind === 'upcoming' && entry.status.days > 1 ? entry.status.days : null;
-  const tag = days === null ? roomName : `${roomName} · ${t.inDays(days)}`;
+  const detail = rowDetail(entry, watered, members);
+  const tag = detail === null ? roomName : `${roomName} · ${detail}`;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${plant.name}, ${tag}`}
-      onPress={() => router.push({ pathname: '/plants/[id]', params: { id: plant.id } })}
-      style={({ pressed }) => [styles.row, { borderColor: colors.border }, pressed && { opacity: 0.6 }]}>
-      <PlantPhoto name={plant.name} photoPath={plant.photoPath} url={photoUrl} />
-      <View style={styles.rowText}>
-        <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-          {plant.name}
-        </Text>
-        <Text style={[styles.tag, { color: colors.muted }]} numberOfLines={1}>
-          {tag}
-        </Text>
-      </View>
-    </Pressable>
+    <View style={[styles.row, { borderColor: colors.border }]}>
+      <RoundWaterButton plantName={plant.name} watered={watered} busy={busy} onPress={onWaterPress} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${plant.name}, ${tag}`}
+        onPress={() => router.push({ pathname: '/plants/[id]', params: { id: plant.id } })}
+        style={({ pressed }) => [styles.rowLink, pressed && { opacity: 0.6 }]}>
+        <PlantPhoto name={plant.name} photoPath={plant.photoPath} url={photoUrl} />
+        <View style={styles.rowText}>
+          <Text style={[styles.name, { color: watered ? colors.muted : colors.text }]} numberOfLines={1}>
+            {plant.name}
+          </Text>
+          <Text style={[styles.tag, { color: entry.status.kind === 'overdue' ? colors.late : colors.muted }]} numberOfLines={1}>
+            {tag}
+          </Text>
+        </View>
+      </Pressable>
+    </View>
   );
 }
 
@@ -242,6 +300,7 @@ const styles = StyleSheet.create({
   count: { fontSize: 13, fontWeight: '500' },
   none: { fontSize: 13, paddingVertical: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, minHeight: 56 },
+  rowLink: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowText: { flex: 1, minWidth: 0 },
   name: { fontSize: 16, fontWeight: '600' },
   tag: { fontSize: 13 },

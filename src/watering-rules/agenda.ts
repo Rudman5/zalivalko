@@ -1,12 +1,18 @@
 import { dueDate, dueStatus, type DueStatus, type WateringIntervals } from './due.ts';
 import type { Winter } from './winter.ts';
 
-/** The Agenda's groups, in the order the main screen shows them. */
-export const AGENDA_GROUPS = ['overdue', 'today', 'tomorrow', 'thisWeek', 'later'] as const;
+/**
+ * The Agenda's groups, in the order the main screen shows them. "Watered today" (shown under
+ * Today) holds Plants whose latest Watering was today and can be undone.
+ */
+export const AGENDA_GROUPS = ['overdue', 'today', 'wateredToday', 'tomorrow', 'thisWeek', 'later'] as const;
 export type AgendaGroup = (typeof AGENDA_GROUPS)[number];
 
-/** Which Agenda group a Plant with this due status belongs to. "This week" is the next 2 to 7 days. */
-export function agendaGroup(status: DueStatus): AgendaGroup {
+/**
+ * Which Agenda group a Plant with this due status belongs to, unless it was watered today.
+ * "This week" is the next 2 to 7 days.
+ */
+export function agendaGroup(status: DueStatus): Exclude<AgendaGroup, 'wateredToday'> {
   if (status.kind === 'overdue') return 'overdue';
   if (status.kind === 'today') return 'today';
   if (status.days === 1) return 'tomorrow';
@@ -18,6 +24,11 @@ export type AgendaPlant = {
   name: string;
   /** The calendar day (`YYYY-MM-DD`) of its last Watering, in the Member's time zone. */
   lastWateredOn: string;
+  /**
+   * The day of the Watering before the last one, or null if the last is its only Watering
+   * (which can't be undone, so the Plant is never "Watered today").
+   */
+  previousWateredOn?: string | null;
   intervals: WateringIntervals;
 };
 
@@ -35,6 +46,7 @@ export function agenda<P extends AgendaPlant>(
   const groups: Record<AgendaGroup, AgendaEntry<P>[]> = {
     overdue: [],
     today: [],
+    wateredToday: [],
     tomorrow: [],
     thisWeek: [],
     later: [],
@@ -47,7 +59,10 @@ export function agenda<P extends AgendaPlant>(
     .sort((a, b) =>
       a.dueDate === b.dueDate ? compareNames(a.plant.name, b.plant.name) : a.dueDate < b.dueDate ? -1 : 1,
     );
-  for (const entry of entries) groups[agendaGroup(entry.status)].push(entry);
+  for (const entry of entries) {
+    const wateredToday = entry.plant.lastWateredOn === today && entry.plant.previousWateredOn != null;
+    groups[wateredToday ? 'wateredToday' : agendaGroup(entry.status)].push(entry);
+  }
   return groups;
 }
 
