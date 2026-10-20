@@ -25,3 +25,8 @@ export {
   type AgendaGroup,
   type AgendaPlant,
 } from './agenda.ts';
+export {
+  careSuggestion,
+  type CareSources,
+  type CareSuggestion,
+} from './care-suggestion.ts';

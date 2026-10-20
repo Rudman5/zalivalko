@@ -23,7 +23,21 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "households": {
+            "care_suggestions": {
+                  Row: {
+                    "description": string | null,"description_url": string | null,"looked_up_at": string,"species_key": string,"summer_interval_days": number | null,"winter_interval_days": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "description"?: string | null,"description_url"?: string | null,"looked_up_at"?: string,"species_key": string,"summer_interval_days"?: number | null,"winter_interval_days"?: number | null
+                  }
+                  Update: {
+                    "description"?: string | null,"description_url"?: string | null,"looked_up_at"?: string,"species_key"?: string,"summer_interval_days"?: number | null,"winter_interval_days"?: number | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"households": {
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"invite_code": string,"name": string,"winter_end_day": number,"winter_end_month": number,"winter_start_day": number,"winter_start_month": number
                   }
@@ -163,7 +177,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "create_household":
+            "cached_care_suggestion":
+{ Args: { "scientific_name": string }; Returns: Json
+                           },
+"create_household":
 { Args: { "name": string }; Returns: {
               "created_at": string,
 "created_by": string | null,
@@ -227,6 +244,9 @@ isOneToOne: false
                            },
 "remove_species_not_refreshed_since":
 { Args: { "refreshed_at": string }; Returns: number
+                           },
+"save_care_suggestion":
+{ Args: { "scientific_name": string,"suggestion": Json }; Returns: undefined
                            },
 "save_species":
 { Args: { "refreshed_at": string,"species_page": Json }; Returns: number
