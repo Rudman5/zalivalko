@@ -199,3 +199,4 @@ Taking a photo identifies the Species with Pl@ntNet. Typing a name autocompletes
 - iOS needs a paid Apple Developer Program membership ($99/year) for TestFlight and push notifications. Android development is free.
 - Each TestFlight build expires after 90 days, so iPhone users need a fresh build at least that often.
 - iOS distribution through TestFlight is deferred until the Apple Developer Program membership is bought. It will be a ready-for-human ticket then; the iOS build must keep working throughout, but nobody tests on iPhone yet.
+- Research (2026-10-20): expo-notifications runs notification-action JavaScript with the app closed only on Android. On iOS, a "Watered" action that records the Watering without opening the app needs extra native work (unverified how much). Revisit when the iOS TestFlight ticket is written; Android behaviour is unaffected.
