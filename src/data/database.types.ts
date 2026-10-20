@@ -105,6 +105,12 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"leave_household":
+{ Args: { "delete_household"?: boolean,"member_id": string }; Returns: string
+                           },
+"remove_member":
+{ Args: { "member_id": string }; Returns: undefined
+                           },
 "set_display_name":
 { Args: { "display_name": string }; Returns: string
                            }

@@ -31,7 +31,7 @@ pnpm install
 
 Locally, Supabase doesn't send real email. Every sign-in code lands in Mailpit at http://127.0.0.1:54324. Studio (the database UI) is at http://127.0.0.1:54323.
 
-Changes to `supabase/config.toml` or `supabase/templates/` need `pnpm db:stop && pnpm db:start`.
+Changes to `supabase/config.toml` or `supabase/templates/`, and new Edge Functions in `supabase/functions/`, need `pnpm db:stop && pnpm db:start`.
 
 ## Layout
 
@@ -56,5 +56,7 @@ Two Vitest projects run in one `pnpm test`:
 - **integration**: `tests/integration/**/*.test.ts`, against the running local Supabase. `tests/integration/helpers.ts` has `signInAsNewPerson()` (a client signed in with a real one-time code), `admin` (bypasses row-level security, for seeding only) and `resetData()` (call from `beforeEach`). Assert through the person's own client, never through `admin`. Each data access function in `src/data/` takes a client, so tests call the same functions the app does.
 
 Every table is scoped to a Household by row-level security, using `private.my_household_id()` in its policies. Writes that must check rules (creating or joining a Household) go through Postgres functions called with `rpc`.
+
+Leaving a Household goes through the `leave-household` Edge Function, because deleting the last Member's Household must also delete its photos, and SQL can't delete Storage objects. Plant photos live in the private `plant-photos` bucket under `<household_id>/`.
 
 Screens, notifications and the camera are checked by hand on an Android phone and tablet.

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from './database.types.ts';
 
@@ -28,7 +28,12 @@ export type HouseholdErrorReason =
   | 'household_name_invalid'
   | 'already_in_household'
   | 'invalid_invite_code'
-  | 'display_name_invalid';
+  | 'display_name_invalid'
+  | 'not_in_household'
+  | 'household_would_be_deleted'
+  | 'not_household_creator'
+  | 'cannot_remove_yourself'
+  | 'not_a_member';
 
 export class HouseholdError extends Error {
   constructor(readonly reason: HouseholdErrorReason) {
@@ -42,6 +47,11 @@ const reasons: readonly HouseholdErrorReason[] = [
   'already_in_household',
   'invalid_invite_code',
   'display_name_invalid',
+  'not_in_household',
+  'household_would_be_deleted',
+  'not_household_creator',
+  'cannot_remove_yourself',
+  'not_a_member',
 ];
 
 function fail(error: { message: string }): never {
@@ -127,4 +137,33 @@ export async function setMyDisplayName(client: Client, displayName: string): Pro
   const { data, error } = await client.rpc('set_display_name', { display_name: displayName });
   if (error) fail(error);
   return data;
+}
+
+/**
+ * Takes the signed-in Member out of their Household. If they are its last Member, this is
+ * refused with `household_would_be_deleted` unless `deleteHousehold` confirms that the
+ * Household and all its Rooms, Plants, photos and history should be deleted.
+ */
+export async function leaveHousehold(
+  client: Client,
+  options: { deleteHousehold?: boolean } = {},
+): Promise<{ householdDeleted: boolean }> {
+  const { data, error } = await client.functions.invoke<{ householdDeleted: boolean }>(
+    'leave-household',
+    { body: { deleteHousehold: options.deleteHousehold === true } },
+  );
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const body = await (error.context as Response).json().catch(() => null);
+      fail({ message: typeof body?.error === 'string' ? body.error : error.message });
+    }
+    fail(error);
+  }
+  return { householdDeleted: data?.householdDeleted === true };
+}
+
+/** Removes another Member from the Household. Only the Household's creator may. */
+export async function removeMember(client: Client, memberId: string): Promise<void> {
+  const { error } = await client.rpc('remove_member', { member_id: memberId });
+  if (error) fail(error);
 }
