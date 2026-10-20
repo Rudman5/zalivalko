@@ -10,6 +10,7 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
+    "db:types": "supabase gen types typescript --local > src/data/database.types.ts",
     "typecheck": "tsc --noEmit",
     "test": "supabase start && vitest run",
     "test:unit": "vitest run --project unit",

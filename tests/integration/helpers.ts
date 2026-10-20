@@ -1,17 +1,19 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { inject } from 'vitest';
 
+import type { Database } from '../../src/data/database.types.ts';
+
 export const localSupabase = inject('supabase');
 
 // One client per person, with no shared session storage between them.
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } };
 
 /** Bypasses row-level security. Use it to seed and clean up, never to assert. */
-export const admin = createClient(localSupabase.url, localSupabase.secretKey, clientOptions);
+export const admin = createClient<Database>(localSupabase.url, localSupabase.secretKey, clientOptions);
 
 /** A client as the app would have it: publishable key, subject to row-level security. */
-export function newAppClient(): SupabaseClient {
-  return createClient(localSupabase.url, localSupabase.publishableKey, clientOptions);
+export function newAppClient(): SupabaseClient<Database> {
+  return createClient<Database>(localSupabase.url, localSupabase.publishableKey, clientOptions);
 }
 
 export function newEmail(): string {
@@ -19,7 +21,7 @@ export function newEmail(): string {
 }
 
 /** Creates a person and signs them in with a real one-time code, skipping the email. */
-export async function signInAsNewPerson(): Promise<{ client: SupabaseClient; id: string }> {
+export async function signInAsNewPerson(): Promise<{ client: SupabaseClient<Database>; id: string }> {
   const email = newEmail();
   const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
   if (error) throw error;
@@ -59,8 +61,11 @@ export async function readEmailedCode(email: string): Promise<string> {
   throw new Error(`No email arrived for ${email}`);
 }
 
-/** Deletes everyone. Call from beforeEach in each integration test file. */
+/** Deletes every Household and everyone. Call from beforeEach in each integration test file. */
 export async function resetData(): Promise<void> {
+  // Households cascade to their Members and everything else they own.
+  const { error: householdsError } = await admin.from('households').delete().not('id', 'is', null);
+  if (householdsError) throw householdsError;
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (error) throw error;
   for (const user of data.users) await admin.auth.admin.deleteUser(user.id);

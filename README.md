@@ -17,6 +17,7 @@ pnpm install
 | Start Supabase, point the app at it, start Metro | `pnpm dev` |
 | Start / stop local Supabase only | `pnpm db:start` / `pnpm db:stop` |
 | Re-apply migrations and seed (wipes local data) | `pnpm db:reset` |
+| Regenerate database types after a migration | `pnpm db:types` |
 | Re-point the app at local Supabase | `pnpm env:local` |
 | Typecheck | `pnpm typecheck` |
 | All tests (starts Supabase if needed) | `pnpm test` |
@@ -39,6 +40,7 @@ src/app/              Expo Router screens
 src/strings.ts        every UI string (English only)
 src/components/       shared UI
 src/lib/supabase.ts   the app's Supabase client
+src/data/             data access layer: typed queries and mutations, shared with the integration tests
 src/watering-rules/   pure Watering rules, shared with Edge Functions (*.test.ts beside them)
 supabase/             local Supabase config, migrations, email templates, Edge Functions
 tests/integration/    tests against local Supabase, signed in as Members
@@ -51,6 +53,8 @@ tests/integration/    tests against local Supabase, signed in as Members
 Two Vitest projects run in one `pnpm test`:
 
 - **unit**: `src/**/*.test.ts`, the Watering rules. No device or network.
-- **integration**: `tests/integration/**/*.test.ts`, against the running local Supabase. `tests/integration/helpers.ts` has `signInAsNewPerson()` (a client signed in with a real one-time code), `admin` (bypasses row-level security, for seeding only) and `resetData()` (call from `beforeEach`). Assert through the person's own client, never through `admin`.
+- **integration**: `tests/integration/**/*.test.ts`, against the running local Supabase. `tests/integration/helpers.ts` has `signInAsNewPerson()` (a client signed in with a real one-time code), `admin` (bypasses row-level security, for seeding only) and `resetData()` (call from `beforeEach`). Assert through the person's own client, never through `admin`. Each data access function in `src/data/` takes a client, so tests call the same functions the app does.
+
+Every table is scoped to a Household by row-level security, using `private.my_household_id()` in its policies. Writes that must check rules (creating or joining a Household) go through Postgres functions called with `rpc`.
 
 Screens, notifications and the camera are checked by hand on an Android phone and tablet.
