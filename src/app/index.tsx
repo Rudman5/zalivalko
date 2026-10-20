@@ -30,6 +30,7 @@ import {
   type AgendaEntry,
   type AgendaGroup,
   type AgendaPlant,
+  type Winter,
 } from '@/watering-rules';
 
 const t = strings.agenda;
@@ -41,10 +42,7 @@ const COLUMNS: AgendaGroup[][] = [['overdue', 'today', 'wateredToday'], ['tomorr
 
 type AgendaRow = AgendaPlant & { plant: Plant; roomName: string };
 
-// The Household's Winter dates become a setting in a later ticket.
-const winter = DEFAULT_WINTER;
-
-function toAgendaRow(plant: Plant, rooms: Map<string, string>, today: string): AgendaRow {
+function toAgendaRow(plant: Plant, rooms: Map<string, string>, today: string, winter: Winter): AgendaRow {
   const intervals = { summer: plant.summerIntervalDays, winter: plant.winterIntervalDays };
   // Every Plant gets a Watering when it's added; one without is treated as due today.
   const lastWateredOn = plant.lastWatering
@@ -100,13 +98,14 @@ export default function AgendaScreen() {
   }
 
   const today = todayHere();
+  const winter = household?.winter ?? DEFAULT_WINTER;
   const rooms = data?.rooms ?? [];
   // A Room that was deleted since can't stay selected.
   const filter = rooms.some((r) => r.id === roomFilter) ? roomFilter : ALL;
   const roomNames = new Map(rooms.map((r) => [r.id, r.name]));
   const rows = (data?.plants ?? [])
     .filter((p) => filter === ALL || p.roomId === filter)
-    .map((p) => toAgendaRow(p, roomNames, today));
+    .map((p) => toAgendaRow(p, roomNames, today, winter));
   const groups = agenda(rows, today, winter);
   const wide = width >= COLUMNS_FROM_WIDTH;
 

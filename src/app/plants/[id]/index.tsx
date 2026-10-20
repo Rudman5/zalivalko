@@ -21,7 +21,7 @@ const t = strings.plant;
 /** One Plant: its details, when it's due and its recent Waterings, with Watered, edit and delete. */
 export default function PlantScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { members, refresh: refreshHousehold } = useMyHousehold();
+  const { household, members, refresh: refreshHousehold } = useMyHousehold();
   const [loaded, setLoaded] = useState<{ plant: Plant; roomName: string; history: Watering[] } | null>(
     null,
   );
@@ -108,7 +108,7 @@ export default function PlantScreen() {
     ? dueDate(
         lastWateredOn,
         { summer: plant.summerIntervalDays, winter: plant.winterIntervalDays },
-        DEFAULT_WINTER,
+        household?.winter ?? DEFAULT_WINTER,
       )
     : null;
 
