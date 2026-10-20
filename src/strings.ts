@@ -155,6 +155,12 @@ export const strings = {
     failed: "Identification didn't work this time. You can still save the Plant, and type its Species or leave it empty.",
     retry: 'Try again',
   },
+  speciesCheck: {
+    looksLike: (candidate: string, percent: number, saved: string) =>
+      `This looks like ${candidate} (${percent}%). Saved as ${saved}.`,
+    change: 'Change Species',
+    keep: 'Keep',
+  },
   careSuggestion: {
     title: 'Care suggestion',
     loading: 'Looking up how to care for it…',
