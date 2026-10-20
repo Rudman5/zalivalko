@@ -72,6 +72,42 @@ describe('watering a Plant', () => {
   });
 });
 
+describe('sending a Watering saved on the device', () => {
+  it('records it once, at the time it was tapped, however often it is sent', async () => {
+    const { ana, bor, monstera } = await flatWithAMonstera();
+    const tapped = { id: crypto.randomUUID(), wateredAt: '2026-10-12T08:30:00.000Z' };
+
+    const first = await waterPlant(bor.client, monstera.id, tapped);
+    // The answer was lost on the way back, so the queue sends it again.
+    const again = await waterPlant(bor.client, monstera.id, tapped);
+
+    expect(first).toEqual({ id: tapped.id, wateredAt: tapped.wateredAt, memberId: bor.id });
+    expect(again).toEqual(first);
+    expect(await listWaterings(ana.client, monstera.id)).toEqual([
+      first,
+      expect.objectContaining({ wateredAt: firstWateredAt }),
+    ]);
+  });
+
+  it('records it as now when the phone’s clock is ahead', async () => {
+    const { ana, monstera } = await flatWithAMonstera();
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+    const watering = await waterPlant(ana.client, monstera.id, { id: crypto.randomUUID(), wateredAt: tomorrow });
+
+    expect(Date.parse(watering.wateredAt)).toBeLessThanOrEqual(Date.now() + 5_000);
+  });
+
+  it('refuses it when the Plant was deleted meanwhile', async () => {
+    const { ana, monstera } = await flatWithAMonstera();
+    await deletePlant(ana.client, monstera.id);
+
+    await expect(
+      waterPlant(ana.client, monstera.id, { id: crypto.randomUUID(), wateredAt: new Date().toISOString() }),
+    ).rejects.toEqual(new WateringError('plant_not_found'));
+  });
+});
+
 describe('undoing the latest Watering', () => {
   it('removes only that Watering, and the Due date returns to its previous value', async () => {
     const { ana, bor, monstera } = await flatWithAMonstera();

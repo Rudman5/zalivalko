@@ -186,6 +186,20 @@ isOneToOne: false
 "leave_household":
 { Args: { "delete_household"?: boolean,"member_id": string }; Returns: string
                            },
+"record_watering":
+{ Args: { "plant_id": string,"watered_at": string,"watering_id": string }; Returns: {
+              "household_id": string,
+"id": string,
+"member_id": string | null,
+"plant_id": string,
+"watered_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "waterings"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "remove_member":
 { Args: { "member_id": string }; Returns: undefined
                            },
