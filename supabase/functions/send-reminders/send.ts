@@ -3,7 +3,8 @@
 // Only relative imports, so the Edge Function (Deno) and the integration tests (Node, against
 // a fake Expo push server) run the same code.
 //
-// The Watering rules' Reminder plan decides what to send. Each Reminder is first claimed in
+// The Watering rules' Reminder plan decides what to send, leaving out Members who paused their
+// Reminders and the Plants each Member Muted. Each Reminder is first claimed in
 // reminders_sent (Member, Plant, Member's day), so overlapping runs never send it twice; a
 // claim whose push reached none of the Member's devices is released, so the next run retries.
 // Expo push API: https://docs.expo.dev/push-notifications/sending-notifications/
@@ -25,7 +26,7 @@ const CATEGORY_ID = 'reminder';
 // Loosely typed so that both a typed (Node) and an untyped (Deno) client fit.
 export type RemindersDatabase = {
   rpc(
-    fn: 'reminder_job_state' | 'claim_reminders' | 'release_reminders' | 'forget_devices',
+    fn: 'reminder_job_state' | 'reminder_job_mutes' | 'claim_reminders' | 'release_reminders' | 'forget_devices',
     // deno-lint-ignore no-explicit-any
     args?: any,
   ): PromiseLike<{ data: unknown; error: { message: string } | null }>;
@@ -60,16 +61,26 @@ type HouseholdState = {
   members: Member[];
   plants: (Omit<Plant, 'lastWateredAt'> & { lastWateredAt: string | null })[];
 };
+type MemberMutes = { member_id: string; paused: boolean; muted_plant_ids: string[] };
 
 /** Sends what is due; returns how many Reminders reached at least one device. */
 export async function sendReminders({ db, push, now }: SendOptions): Promise<{ sent: number }> {
   const households = (await call(db, 'reminder_job_state')) as HouseholdState[];
+  // Each Member's pause and Mutes.
+  const mutes = new Map(
+    ((await call(db, 'reminder_job_mutes')) as MemberMutes[]).map((m) => [m.member_id, m]),
+  );
 
   const planned: { reminder: Reminder<Plant>; devices: string[] }[] = [];
   for (const state of households) {
     const plants = state.plants.filter((p): p is Plant => p.lastWateredAt !== null);
     const devices = new Map(state.members.map((m) => [m.id, m.devices]));
-    for (const reminder of reminderPlan({ now, winter: state.winter, plants, members: state.members })) {
+    const members = state.members.map((m) => ({
+      ...m,
+      paused: mutes.get(m.id)?.paused ?? false,
+      mutedPlantIds: mutes.get(m.id)?.muted_plant_ids ?? [],
+    }));
+    for (const reminder of reminderPlan({ now, winter: state.winter, plants, members })) {
       planned.push({ reminder, devices: devices.get(reminder.memberId) ?? [] });
     }
   }
