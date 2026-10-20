@@ -57,6 +57,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"plants": {
+                  Row: {
+                    "created_at": string,"description": string,"household_id": string,"id": string,"name": string,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name": string,"room_id": string,"summer_interval_days": number,"winter_interval_days": number
+                  }
+                  Update: {
+                    "created_at"?: string,"description"?: string,"household_id"?: string,"id"?: string,"name"?: string,"room_id"?: string,"summer_interval_days"?: number,"winter_interval_days"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "plants_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "plants_room_fkey"
+      columns: ["room_id","household_id"]
+isOneToOne: false
+      referencedRelation: "rooms"
+      referencedColumns: ["id","household_id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "display_name": string,"user_id": string
@@ -91,6 +117,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"waterings": {
+                  Row: {
+                    "household_id": string,"id": string,"member_id": string | null,"plant_id": string,"watered_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "household_id"?: string,"id"?: string,"member_id"?: string | null,"plant_id": string,"watered_at"?: string
+                  }
+                  Update: {
+                    "household_id"?: string,"id"?: string,"member_id"?: string | null,"plant_id"?: string,"watered_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "waterings_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "waterings_plant_fkey"
+      columns: ["plant_id","household_id"]
+isOneToOne: false
+      referencedRelation: "plants"
+      referencedColumns: ["id","household_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -111,6 +163,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"create_plant":
+{ Args: { "description": string,"last_watered_at": string,"name": string,"room_id": string,"summer_interval_days": number,"winter_interval_days": number }; Returns: string
+                           },
 "delete_room":
 { Args: { "room_id": string }; Returns: undefined
                            },

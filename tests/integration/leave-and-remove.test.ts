@@ -8,6 +8,8 @@ import {
   leaveHousehold,
   removeMember,
 } from '../../src/data/households.ts';
+import { createPlant } from '../../src/data/plants.ts';
+import { createRoom } from '../../src/data/rooms.ts';
 import { admin, resetData, signInAsNewPerson } from './helpers.ts';
 
 beforeEach(resetData);
@@ -136,11 +138,20 @@ describe('the last Member leaving', () => {
     expect((await getMyHousehold(ana.client))?.household).toEqual(flat);
   });
 
-  it('deletes the Household and its photos once confirmed', async () => {
+  it('deletes the Household with its Rooms, Plants and photos once confirmed', async () => {
     const ana = await signInAsNewPerson();
     const flat = await createHousehold(ana.client, 'Flat');
     const bor = await signInAsNewPerson();
     await joinHousehold(bor.client, flat.inviteCode);
+    const balcony = await createRoom(ana.client, 'Balcony');
+    await createPlant(bor.client, {
+      roomId: balcony.id,
+      name: 'Basil',
+      description: '',
+      summerIntervalDays: 3,
+      winterIntervalDays: 6,
+      lastWateredAt: new Date().toISOString(),
+    });
     const photo = await seedPhoto(flat.id);
     const dan = await signInAsNewPerson();
     const cottage = await createHousehold(dan.client, 'Cottage');
@@ -151,6 +162,9 @@ describe('the last Member leaving', () => {
 
     expect(result).toEqual({ householdDeleted: true });
     expect(await getMyHousehold(ana.client)).toBeNull();
+    // Rooms and Plants of a deleted Household are invisible to everyone, so check them directly.
+    expect((await admin.from('plants').select('id').eq('household_id', flat.id)).data).toEqual([]);
+    expect((await admin.from('rooms').select('id').eq('household_id', flat.id)).data).toEqual([]);
     // Nobody can join it any more: its invite code no longer exists.
     const eva = await signInAsNewPerson();
     await expect(joinHousehold(eva.client, flat.inviteCode)).rejects.toEqual(

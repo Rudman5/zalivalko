@@ -1,9 +1,9 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createHousehold, joinHousehold } from '../../src/data/households.ts';
+import { createPlant } from '../../src/data/plants.ts';
 import { createRoom, deleteRoom, listRooms, renameRoom, RoomError } from '../../src/data/rooms.ts';
-import { admin, resetData, signInAsNewPerson } from './helpers.ts';
+import { resetData, signInAsNewPerson } from './helpers.ts';
 
 beforeEach(resetData);
 
@@ -80,17 +80,13 @@ describe('deleting a Room', () => {
     await expect(deleteRoom(bor.client, balcony.id)).rejects.toEqual(new RoomError('room_not_found'));
   });
 
-  // Plants arrive in ticket 05, with plants.room_id referencing rooms (on delete no action),
-  // which is what blocks the delete. Unskip then, seeding the Plants with createPlant.
-  it.skip('refuses while the Room still has Plants, saying how many', async () => {
-    const { ana, flat } = await flatWithTwoMembers();
+  it('refuses while the Room still has Plants, saying how many', async () => {
+    const { ana, bor } = await flatWithTwoMembers();
     const balcony = await createRoom(ana.client, 'Balcony');
-    const untyped = admin as unknown as SupabaseClient;
-    const { error } = await untyped.from('plants').insert([
-      { household_id: flat.id, room_id: balcony.id, name: 'Basil' },
-      { household_id: flat.id, room_id: balcony.id, name: 'Rosemary' },
-    ]);
-    if (error) throw error;
+    const herb = { roomId: balcony.id, description: '', summerIntervalDays: 3, winterIntervalDays: 6 };
+    const lastWateredAt = new Date().toISOString();
+    await createPlant(ana.client, { ...herb, name: 'Basil', lastWateredAt });
+    await createPlant(bor.client, { ...herb, name: 'Rosemary', lastWateredAt });
 
     const refusal = await deleteRoom(ana.client, balcony.id).catch((e: unknown) => e);
 
