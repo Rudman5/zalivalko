@@ -59,7 +59,7 @@ Every table except `species` (Pl@ntNet's species list, the same for everyone) is
 
 Leaving a Household goes through the `leave-household` Edge Function, because deleting the last Member's Household must also delete its photos, and SQL can't delete Storage objects. Plant photos live in the private `plant-photos` bucket under `<household_id>/`.
 
-Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list.
+Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list and identify endpoint.
 
 Screens, notifications and the camera are checked by hand on an Android phone and tablet.
 
@@ -90,3 +90,9 @@ curl -X POST https://<project-ref>.supabase.co/functions/v1/refresh-species -H "
 Re-run it now and then (monthly is plenty) to pick up changes to Pl@ntNet's list. To schedule it, use pg_cron and pg_net as for the other scheduled functions, with the key kept in Vault.
 
 It answers `200 {species}` with the list's size, `403` without the service key, `502 {error: 'plantnet_failed', status}` when Pl@ntNet refuses or fails, and `503 {error: 'not_configured'}` without `PLANTNET_API_KEY`.
+
+## Identification (Pl@ntNet)
+
+Adding a Plant with a photo sends the photo to the `identify` Edge Function, which asks Pl@ntNet with the same `PLANTNET_API_KEY` secret (and `PLANTNET_API_URL`, if set) and returns the top 3 candidate Species. Only Members of a Household may call it. The app calls it through `identifyPlant` in `src/data/identification.ts`; replacing a Plant's photo (the Species check) uses the same call. Each identification counts against Pl@ntNet's free 500 a day. Deploy it with `pnpm exec supabase functions deploy identify --use-api`.
+
+POST the photo's bytes with `content-type: image/jpeg` or `image/png` and the Member's access token. It answers `200 {candidates}`, `400 photo_invalid`, `401 not_signed_in`, `403 not_a_member`, `502 {error: 'plantnet_failed', status}` (status `0` when unreachable, `429` over the daily limit) and `503 not_configured`.
