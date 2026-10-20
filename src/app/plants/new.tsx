@@ -2,10 +2,11 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
+import { IdentificationPanel } from '@/components/identification';
 import { PhotoField, readPhoto, type PickedPhoto } from '@/components/photos';
 import { PlantForm } from '@/components/plants';
 import { Button, ErrorText, Screen, Title } from '@/components/ui';
-import { createPlant, setPlantPhoto } from '@/data/plants';
+import { createPlant, setPlantPhoto, type Species } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
 import { wateringInstant } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
@@ -13,11 +14,15 @@ import { strings } from '@/strings';
 
 const t = strings.plantForm;
 
-/** Adds a Plant to one of the Household's Rooms, recording when it was last watered. */
+/**
+ * Adds a Plant to one of the Household's Rooms, recording when it was last watered. A photo
+ * starts Identification, whose candidates can set the Species.
+ */
 export default function AddPlantScreen() {
   const [rooms, setRooms] = useState<Room[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  const [species, setSpecies] = useState<Species | null>(null);
 
   async function load() {
     try {
@@ -43,7 +48,10 @@ export default function AddPlantScreen() {
       ) : rooms === null ? null : (
         <>
           <PhotoField name="" currentPhotoPath={null} picked={photo} onPick={setPhoto} />
+          {photo ? <IdentificationPanel photo={photo} chosen={species} onChoose={setSpecies} /> : null}
           <PlantForm
+            species={species}
+            onChangeSpecies={setSpecies}
             rooms={rooms}
             initial={{}}
             askLastWatered

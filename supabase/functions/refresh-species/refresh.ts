@@ -1,11 +1,15 @@
 // Loads Pl@ntNet's species list into the species table, replacing the previous copy.
 //
-// Plain TypeScript with no imports, so the Edge Function (Deno) and the integration tests
-// (Node, against a fake Pl@ntNet) run the same code.
+// Plain TypeScript with only relative imports, so the Edge Function (Deno) and the
+// integration tests (Node, against a fake Pl@ntNet) run the same code.
 //
 // Pl@ntNet API: GET {url}/v2/species?api-key=…&lang=en&pageSize=…&page=… (page starts at 1)
 // returns a JSON array of { scientificNameWithoutAuthor, commonNames, … }.
 // https://my-api.plantnet.org/swagger.json
+
+import { callPlantNet, type PlantNetConfig, PlantNetError, strings } from '../_shared/plantnet.ts';
+
+export { PlantNetError };
 
 /** The database calls the refresh needs: supabase-js's `rpc`, with the secret key. */
 // Loosely typed so that both a typed (Node) and an untyped (Deno) client fit.
@@ -18,23 +22,11 @@ export type SpeciesDatabase = {
 };
 
 export type RefreshOptions = {
-  plantnet: { url: string; apiKey: string };
+  plantnet: PlantNetConfig;
   db: SpeciesDatabase;
   /** Species per Pl@ntNet request. */
   pageSize?: number;
 };
-
-/**
- * Pl@ntNet refused, failed or couldn't be reached (status 0). The previous species list is
- * left as it was. Safe to log: the request URL carries the API key, so neither it nor
- * anything Pl@ntNet or fetch said (which may quote the URL) goes into this error.
- */
-export class PlantNetError extends Error {
-  constructor(readonly status: number, problem: string) {
-    super(status === 0 ? `Pl@ntNet couldn't be reached: ${problem}` : `Pl@ntNet answered ${status}: ${problem}`);
-    this.name = 'PlantNetError';
-  }
-}
 
 /** Saving to the database failed. Its message is the database's, which never sees the key. */
 export class SpeciesDatabaseError extends Error {
@@ -73,43 +65,19 @@ export async function refreshSpeciesList({
 }
 
 async function fetchPage(
-  plantnet: RefreshOptions['plantnet'],
+  plantnet: PlantNetConfig,
   page: number,
   pageSize: number,
 ): Promise<{ scientificName: string; commonNames: string[] }[]> {
-  const url = new URL('/v2/species', plantnet.url);
-  url.search = new URLSearchParams({
-    'api-key': plantnet.apiKey,
+  const { status, body } = await callPlantNet(plantnet, '/v2/species', {
     lang: 'en',
     pageSize: String(pageSize),
     page: String(page),
-  }).toString();
-  // fetch's own errors can quote the URL, key included, so they're replaced, not wrapped.
-  let response: Response;
-  try {
-    response = await fetch(url);
-  } catch {
-    throw new PlantNetError(0, 'network error');
-  }
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => {});
-    throw new PlantNetError(response.status, 'request failed');
-  }
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    throw new PlantNetError(response.status, 'unreadable answer');
-  }
-  if (!Array.isArray(body)) throw new PlantNetError(response.status, 'expected a list of species');
+  });
+  if (!Array.isArray(body)) throw new PlantNetError(status, 'expected a list of species');
   return (body as PlantNetSpecies[])
     .filter((s) => typeof s.scientificNameWithoutAuthor === 'string')
-    .map((s) => ({
-      scientificName: s.scientificNameWithoutAuthor as string,
-      commonNames: Array.isArray(s.commonNames)
-        ? s.commonNames.filter((n): n is string => typeof n === 'string')
-        : [],
-    }));
+    .map((s) => ({ scientificName: s.scientificNameWithoutAuthor as string, commonNames: strings(s.commonNames) }));
 }
 
 async function call(db: SpeciesDatabase, fn: Parameters<SpeciesDatabase['rpc']>[0], args: Record<string, unknown>) {
