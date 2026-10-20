@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { SessionProvider, useSession } from '@/auth/session';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { MyHouseholdProvider, useMyHousehold } from '@/households/my-household';
+import { useReminderRegistration } from '@/notifications/reminders';
 import { strings } from '@/strings';
 
 SplashScreen.preventAutoHideAsync();
@@ -25,6 +26,8 @@ function Routes() {
   const { session, isLoading: sessionLoading } = useSession();
   const { displayName, household, isLoading: householdLoading, failed, refresh } = useMyHousehold();
   const isLoading = sessionLoading || (session !== null && householdLoading);
+  // Leaving a Household drops the device, so register again in a new one.
+  useReminderRegistration(session && household ? `${session.user.id}/${household.id}` : null);
 
   // Keep the splash screen up until the stored session and the Household have been read.
   useEffect(() => {

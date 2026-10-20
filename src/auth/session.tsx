@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { supabase } from '@/lib/supabase';
+import { unregisterThisDevice } from '@/notifications/reminders';
 
 type SessionState = { session: Session | null; isLoading: boolean };
 
@@ -33,5 +34,8 @@ export function useSession(): SessionState {
  * The session is cleared from the device even if the server can't be reached.
  */
 export async function signOutThisDevice(): Promise<void> {
+  // Their Reminders stop reaching this device too. Offline, the token stays registered until
+  // the next person signs in here and takes it over.
+  await unregisterThisDevice().catch(() => {});
   await supabase.auth.signOut({ scope: 'local' });
 }

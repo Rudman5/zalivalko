@@ -194,6 +194,7 @@ export const strings = {
     reminders: 'Reminders',
     reminderTimeHelp: (timeZone: string) =>
       `You get a Reminder for each Plant that needs water at this time every day (${timeZone}).`,
+    changeReminderTime: 'Change',
     reminderTimeLabel: (time: string) => `Reminder time ${time}. Change it`,
     reminderTimeSaved: 'Saved.',
     reminderTimeFailed: "Couldn't save the Reminder time. Check your connection and try again.",

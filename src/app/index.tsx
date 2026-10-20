@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PlantPhoto, usePhotoUrls } from '@/components/photos';
 import { Chips } from '@/components/plants';
+import { AskForReminders } from '@/components/reminders';
 import { Body, Button, ErrorText, TextButton, useColors } from '@/components/ui';
 import { RoundWaterButton, useWateringActions, wateredByName } from '@/components/watering';
 import type { Member } from '@/data/households';
@@ -21,6 +22,7 @@ import { listRooms, type Room } from '@/data/rooms';
 import { useMyHousehold } from '@/households/my-household';
 import { formatDay, localDay, today as todayHere } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
+import { useOpenPlantFromReminder } from '@/notifications/reminders';
 import { strings } from '@/strings';
 import {
   addDays,
@@ -85,6 +87,7 @@ export default function AgendaScreen() {
   }, [refreshHousehold]);
 
   const { busyPlantId, water, undo, toast } = useWateringActions(reload);
+  useOpenPlantFromReminder();
 
   // Pick up Plants added or changed since the screen was last shown.
   useFocusEffect(
@@ -197,6 +200,7 @@ export default function AgendaScreen() {
                 <Body muted>{t.noPlants}</Body>
               ) : (
                 <>
+                  <AskForReminders />
                   <Chips
                     label={t.filterLabel}
                     options={[

@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import { signOutThisDevice, useSession } from '@/auth/session';
+import { ReminderSettingsEditor } from '@/components/reminders';
 import {
   BigCode,
   Body,
@@ -59,6 +60,9 @@ export default function SettingsScreen() {
 
       <Heading>{t.yourName}</Heading>
       <DisplayNameEditor current={displayName ?? ''} onSaved={refresh} />
+
+      <Heading>{t.reminders}</Heading>
+      <ReminderSettingsEditor />
 
       <Heading>{t.householdName}</Heading>
       <Body>{household.name}</Body>

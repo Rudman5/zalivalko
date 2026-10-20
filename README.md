@@ -60,3 +60,11 @@ Every table is scoped to a Household by row-level security, using `private.my_ho
 Leaving a Household goes through the `leave-household` Edge Function, because deleting the last Member's Household must also delete its photos, and SQL can't delete Storage objects. Plant photos live in the private `plant-photos` bucket under `<household_id>/`.
 
 Screens, notifications and the camera are checked by hand on an Android phone and tablet.
+
+## Reminders
+
+Every 5 minutes pg_cron calls the `send-reminders` Edge Function (URL and shared secret from Vault, set locally by `supabase/seed.sql`). It asks the Watering rules' Reminder plan what is due for each Member at their Reminder time, in their device's time zone, sends it through Expo push to their registered `devices`, and records it in `reminders_sent` so it isn't sent twice that day. Debug with `select * from net._http_response order by id desc limit 5;`.
+
+Locally, `supabase/functions/.env` points `EXPO_PUSH_URL` at the fake push server the integration tests start on port 48100. To get real Reminders on a phone from local Supabase, delete that line and restart Supabase.
+
+Push doesn't work in Expo Go. It needs a development build (`expo-dev-client`, built with EAS) with an EAS project id (`eas init`) and FCM V1 credentials uploaded with `eas credentials`. Hosted, set the function's `CRON_SECRET` with `supabase secrets set`, and the Vault secrets `functions_base_url` and `cron_secret` in the SQL editor.
