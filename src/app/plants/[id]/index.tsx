@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
 import { describeDueStatus, PlantThumb } from '@/components/plants';
+import { PlantNetCredit, SpeciesName } from '@/components/species';
 import { Body, Button, Card, ErrorText, Heading, Screen, Title } from '@/components/ui';
 import { deletePlant, getPlant, PlantError, type Plant } from '@/data/plants';
 import { listRooms } from '@/data/rooms';
@@ -90,6 +91,13 @@ export default function PlantScreen() {
       </View>
       {plant.description ? <Body>{plant.description}</Body> : null}
       <Card>
+        {plant.species ? (
+          <>
+            <Heading>{t.species}</Heading>
+            <SpeciesName species={plant.species} />
+            <PlantNetCredit />
+          </>
+        ) : null}
         <Heading>{t.room}</Heading>
         <Body>{roomName}</Body>
         {due ? (
