@@ -117,6 +117,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"species": {
+                  Row: {
+                    "common_names": (string)[],"refreshed_at": string,"scientific_name": string,"search_text": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "common_names"?: (string)[],"refreshed_at": string,"scientific_name": string,"search_text"?: never
+                  }
+                  Update: {
+                    "common_names"?: (string)[],"refreshed_at"?: string,"scientific_name"?: string,"search_text"?: never
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"waterings": {
                   Row: {
                     "household_id": string,"id": string,"member_id": string | null,"plant_id": string,"watered_at": string
@@ -188,6 +202,17 @@ isOneToOne: false
                            },
 "remove_member":
 { Args: { "member_id": string }; Returns: undefined
+                           },
+"remove_species_not_refreshed_since":
+{ Args: { "refreshed_at": string }; Returns: number
+                           },
+"save_species":
+{ Args: { "refreshed_at": string,"species_page": Json }; Returns: number
+                           },
+"search_species":
+{ Args: { "max_results"?: number,"query": string }; Returns: {
+              "common_name": string,"scientific_name": string
+            }[]
                            },
 "set_display_name":
 { Args: { "display_name": string }; Returns: string
