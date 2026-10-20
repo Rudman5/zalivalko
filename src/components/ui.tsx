@@ -99,9 +99,10 @@ export function Button({
   title: string;
   onPress: () => void;
   busy?: boolean;
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'danger';
 }) {
-  const primary = variant === 'primary';
+  const filled = variant !== 'secondary';
+  const color = variant === 'danger' ? danger : accent;
   return (
     <Pressable
       accessibilityRole="button"
@@ -109,14 +110,49 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        primary ? { backgroundColor: accent } : { borderColor: accent, borderWidth: 1 },
+        filled ? { backgroundColor: color } : { borderColor: color, borderWidth: 1 },
         (pressed || busy) && { opacity: 0.7 },
       ]}>
       {busy ? (
-        <ActivityIndicator color={primary ? '#FFFFFF' : accent} />
+        <ActivityIndicator color={filled ? '#FFFFFF' : color} />
       ) : (
-        <Text style={[styles.buttonText, { color: primary ? '#FFFFFF' : accent }]}>{title}</Text>
+        <Text style={[styles.buttonText, { color: filled ? '#FFFFFF' : color }]}>{title}</Text>
       )}
+    </Pressable>
+  );
+}
+
+/** A row with content on the left and, optionally, a small action on the right. */
+export function Row({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowContent}>{children}</View>
+      {action}
+    </View>
+  );
+}
+
+/** A small text-only button, for an action inside a row. */
+export function TextButton({
+  title,
+  onPress,
+  busy,
+  accessibilityLabel,
+}: {
+  title: string;
+  onPress: () => void;
+  busy?: boolean;
+  accessibilityLabel?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      disabled={busy}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.textButton, (pressed || busy) && { opacity: 0.6 }]}>
+      {busy ? <ActivityIndicator color={danger} /> : <Text style={[styles.textButtonText, { color: danger }]}>{title}</Text>}
     </Pressable>
   );
 }
@@ -135,4 +171,8 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 18 },
   button: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', minHeight: 50, justifyContent: 'center' },
   buttonText: { fontSize: 17, fontWeight: '600' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  rowContent: { flex: 1 },
+  textButton: { paddingHorizontal: 8, paddingVertical: 6, minWidth: 44, alignItems: 'center' },
+  textButtonText: { fontSize: 16, fontWeight: '600' },
 });
