@@ -50,6 +50,7 @@ function Routes() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={signedIn && hasName && inHousehold}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="rooms" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="leave-household" />
       </Stack.Protected>

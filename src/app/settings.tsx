@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { signOutThisDevice, useSession } from '@/auth/session';
 import {
@@ -165,22 +165,22 @@ function MemberRow({
   }
 
   return (
-    <Row
-      action={
-        canRemove ? (
-          <TextButton
-            title={t.remove}
-            accessibilityLabel={t.removeTitle(name)}
-            busy={busy}
-            onPress={confirmRemove}
-          />
-        ) : null
-      }>
-      <Body>
-        {name}
-        {isMe ? ` ${t.you}` : ''}
-      </Body>
-      {isCreator ? <Body muted>{t.creator}</Body> : null}
+    <Row>
+      <View style={{ flex: 1, minWidth: 120 }}>
+        <Body>
+          {name}
+          {isMe ? ` ${t.you}` : ''}
+        </Body>
+        {isCreator ? <Body muted>{t.creator}</Body> : null}
+      </View>
+      {canRemove ? (
+        <TextButton
+          title={busy ? '…' : t.remove}
+          accessibilityLabel={t.removeTitle(name)}
+          danger
+          onPress={busy ? () => {} : confirmRemove}
+        />
+      ) : null}
     </Row>
   );
 }

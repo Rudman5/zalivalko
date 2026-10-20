@@ -122,42 +122,39 @@ export function Button({
   );
 }
 
-/** A row with content on the left and, optionally, a small action on the right. */
-export function Row({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return (
-    <View style={styles.row}>
-      <View style={styles.rowContent}>{children}</View>
-      {action}
-    </View>
-  );
-}
-
-/** A small text-only button, for an action inside a row. */
+/** A compact, text-only button for actions inside a list row. */
 export function TextButton({
   title,
   onPress,
-  busy,
+  danger: isDanger,
   accessibilityLabel,
 }: {
   title: string;
   onPress: () => void;
-  busy?: boolean;
+  danger?: boolean;
   accessibilityLabel?: string;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      disabled={busy}
       onPress={onPress}
       hitSlop={8}
-      style={({ pressed }) => [styles.textButton, (pressed || busy) && { opacity: 0.6 }]}>
-      {busy ? <ActivityIndicator color={danger} /> : <Text style={[styles.textButtonText, { color: danger }]}>{title}</Text>}
+      style={({ pressed }) => [styles.textButton, pressed && { opacity: 0.6 }]}>
+      <Text style={[styles.textButtonText, { color: isDanger ? danger : accent }]}>{title}</Text>
     </Pressable>
   );
 }
 
+/** One line in a Card: a label on the left, actions on the right, wrapping on narrow screens. */
+export function Row({ children }: { children: ReactNode }) {
+  return <View style={styles.row}>{children}</View>;
+}
+
 const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, minHeight: 44 },
+  textButton: { paddingVertical: 8, paddingHorizontal: 4 },
+  textButtonText: { fontSize: 16, fontWeight: '600' },
   fill: { flex: 1 },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', gap: 16 },
@@ -171,8 +168,4 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 18 },
   button: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', minHeight: 50, justifyContent: 'center' },
   buttonText: { fontSize: 17, fontWeight: '600' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
-  rowContent: { flex: 1 },
-  textButton: { paddingHorizontal: 8, paddingVertical: 6, minWidth: 44, alignItems: 'center' },
-  textButtonText: { fontSize: 16, fontWeight: '600' },
 });
