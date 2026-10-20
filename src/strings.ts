@@ -271,6 +271,9 @@ export const strings = {
       'Zalivalko can send you a notification at your Reminder time for each Plant that is due. You can change the time in Settings.',
     askAllow: 'Turn on Reminders',
     askLater: 'Not now',
+    // The buttons on a per-Plant Reminder.
+    wateredAction: 'Watered',
+    tomorrowAction: 'Tomorrow',
   },
   leaveHousehold: {
     title: (household: string) => `Leave ${household}?`,

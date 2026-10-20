@@ -1,0 +1,86 @@
+// What the Watered and Tomorrow buttons on a per-Plant Reminder do. Knows nothing of Expo or
+// React Native: the app hands it the device (see reminder-action-task.ts), so it is the same
+// whether the app was closed, in the background or open when the button was tapped.
+
+import { localDayAndTime } from '../watering-rules/index.ts';
+
+/** The notification category of a per-Plant Reminder, as sent by send-reminders. */
+export const REMINDER_CATEGORY = 'reminder';
+export const WATERED_ACTION = 'watered';
+export const TOMORROW_ACTION = 'tomorrow';
+
+/** A tap on a notification button. */
+export type ReminderActionResponse = {
+  actionIdentifier: string;
+  /** The displayed notification, for dismissing it. */
+  notificationId: string;
+  /** The notification's data, e.g. `{ type: 'reminder', plantId }`. */
+  data: unknown;
+};
+
+/** What the action needs from the device. */
+export type ReminderActionDevice = {
+  /** The signed-in Member, read from the device (works offline), or null. */
+  signedInMember(): Promise<string | null>;
+  /** Saves a Watering in the offline queue. Resolves once it's saved on the device. */
+  queueWatering(plantId: string, memberId: string): Promise<void>;
+  /** Tries to send the queued Waterings now. */
+  sendQueuedWaterings(): Promise<void>;
+  snooze(plantId: string, through: string): Promise<void>;
+  /** Removes the notification: Android doesn't when an action button is tapped. */
+  dismiss(notificationId: string): Promise<void>;
+  now(): Date;
+  /** The device's IANA time zone. */
+  timeZone(): string;
+};
+
+export type ReminderActionOutcome = 'watered' | 'snoozed' | 'ignored';
+
+/**
+ * Watered: records a Watering by the signed-in Member through the offline queue, so it's sent
+ * later if there's no connection. Tomorrow: snoozes this Member's Reminder for the Plant through
+ * today on their clock, so it next comes at their Reminder time tomorrow. Either way the
+ * Reminder is dismissed. Anything else (a tap on the Reminder itself) is left alone.
+ */
+export async function handleReminderAction(
+  response: ReminderActionResponse,
+  device: ReminderActionDevice,
+): Promise<ReminderActionOutcome> {
+  const plantId = reminderPlantId(response.data);
+  if (!plantId) return 'ignored';
+
+  if (response.actionIdentifier === WATERED_ACTION) {
+    const memberId = await device.signedInMember();
+    // Signed out: nothing can be recorded, so leave the Reminder up to open the app from.
+    if (!memberId) return 'ignored';
+    await device.queueWatering(plantId, memberId);
+    await quietly(device.dismiss(response.notificationId));
+    // Offline: the queue keeps it and sends it when the app is next opened.
+    await quietly(device.sendQueuedWaterings());
+    return 'watered';
+  }
+
+  if (response.actionIdentifier === TOMORROW_ACTION) {
+    await quietly(device.dismiss(response.notificationId));
+    // Not queued: today's Reminder was already sent, so a lost snooze changes nothing.
+    const today = localDayAndTime(device.now(), device.timeZone()).day;
+    await quietly(device.snooze(plantId, today));
+    return 'snoozed';
+  }
+
+  return 'ignored';
+}
+
+function reminderPlantId(data: unknown): string | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const { type, plantId } = data as { type?: unknown; plantId?: unknown };
+  return type === 'reminder' && typeof plantId === 'string' ? plantId : null;
+}
+
+async function quietly(attempt: Promise<void>): Promise<void> {
+  try {
+    await attempt;
+  } catch {
+    // Nothing more to do from a notification button.
+  }
+}

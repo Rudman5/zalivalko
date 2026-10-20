@@ -79,6 +79,8 @@ select vault.create_secret('<SERVICE_ROLE_KEY>', 'service_role_key');
 
 Hosted, use `https://<project-ref>.supabase.co` and the project's service role key. Debug with `select status_code, content from net._http_response order by id desc limit 5;`. `EXPO_PUSH_URL` in `supabase/functions/.env` points the function at another push server, and `EXPO_ACCESS_TOKEN` is only needed if the Expo project turns on enhanced push security.
 
+Each Reminder has **Watered** and **Tomorrow** buttons that don't open the app. Their logic is in `src/notifications/reminder-actions.ts` (unit-tested); `reminder-action-task.ts` wires it to Expo. Android runs that task headless when a button is tapped with the app closed, so the app's entry is `index.ts`, which loads the task before `expo-router/entry`. Watered goes through the offline Watering queue; Tomorrow records a snooze in `reminder_snoozes`, which the Reminder plan respects. On iOS the buttons don't reach the app while it's closed (not handled in v1).
+
 Push doesn't work in Expo Go. It needs a development build (`expo-dev-client`, built with EAS) with an EAS project id (`eas init`, which sets `extra.eas.projectId`) and FCM V1 credentials uploaded with `eas credentials`.
 
 ## Species list (Pl@ntNet)
