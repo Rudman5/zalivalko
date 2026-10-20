@@ -59,17 +59,24 @@ Every table except `species` (Pl@ntNet's species list, the same for everyone) is
 
 Leaving a Household goes through the `leave-household` Edge Function, because deleting the last Member's Household must also delete its photos, and SQL can't delete Storage objects. Plant photos live in the private `plant-photos` bucket under `<household_id>/`.
 
-Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list.
+Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list, and `send-reminders.test.ts` runs a fake Expo push server.
 
 Screens, notifications and the camera are checked by hand on an Android phone and tablet.
 
 ## Reminders
 
-Every 5 minutes pg_cron calls the `send-reminders` Edge Function (URL and shared secret from Vault, set locally by `supabase/seed.sql`). It asks the Watering rules' Reminder plan what is due for each Member at their Reminder time, in their device's time zone, sends it through Expo push to their registered `devices`, and records it in `reminders_sent` so it isn't sent twice that day. Debug with `select * from net._http_response order by id desc limit 5;`.
+Every 5 minutes pg_cron calls the `send-reminders` Edge Function with the service role key. It asks the Watering rules' Reminder plan what is due for each Member at their Reminder time, in their device's time zone, sends it through Expo push to their registered `devices`, and records it in `reminders_sent` so it isn't sent twice that day. The job's logic is in `send.ts`, which the integration tests run directly against a fake Expo push server.
 
-Locally, `supabase/functions/.env` points `EXPO_PUSH_URL` at the fake push server the integration tests start on port 48100. To get real Reminders on a phone from local Supabase, delete that line and restart Supabase.
+The cron job does nothing until two Vault secrets say where to call and with which key. They are not set locally by default, so tests never race it. To get real Reminders from local Supabase (on a development build, see below), run this in Studio's SQL editor once after each `pnpm db:reset`. `http://kong:8000` is the API gateway as seen from the database container, and the key is `SERVICE_ROLE_KEY` from `pnpm exec supabase status -o env`:
 
-Push doesn't work in Expo Go. It needs a development build (`expo-dev-client`, built with EAS) with an EAS project id (`eas init`) and FCM V1 credentials uploaded with `eas credentials`. Hosted, set the function's `CRON_SECRET` with `supabase secrets set`, and the Vault secrets `functions_base_url` and `cron_secret` in the SQL editor.
+```sql
+select vault.create_secret('http://kong:8000', 'functions_base_url');
+select vault.create_secret('<SERVICE_ROLE_KEY>', 'service_role_key');
+```
+
+Hosted, use `https://<project-ref>.supabase.co` and the project's service role key. Debug with `select status_code, content from net._http_response order by id desc limit 5;`. `EXPO_PUSH_URL` in `supabase/functions/.env` points the function at another push server, and `EXPO_ACCESS_TOKEN` is only needed if the Expo project turns on enhanced push security.
+
+Push doesn't work in Expo Go. It needs a development build (`expo-dev-client`, built with EAS) with an EAS project id (`eas init`, which sets `extra.eas.projectId`) and FCM V1 credentials uploaded with `eas credentials`.
 
 ## Species list (Pl@ntNet)
 

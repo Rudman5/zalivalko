@@ -1,4 +1,5 @@
-import http from 'node:http';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createHousehold, joinHousehold } from '../../src/data/households.ts';
@@ -6,34 +7,35 @@ import { createPlant } from '../../src/data/plants.ts';
 import { listMyDevices, registerDevice, setMyReminderSettings } from '../../src/data/reminders.ts';
 import { createRoom } from '../../src/data/rooms.ts';
 import { waterPlant } from '../../src/data/waterings.ts';
-import { localSupabase, resetData, signInAsNewPerson } from './helpers.ts';
+import { sendReminders, type PushMessage } from '../../supabase/functions/send-reminders/send.ts';
+import { admin, localSupabase, resetData, signInAsNewPerson } from './helpers.ts';
 
-// The send-reminders Edge Function pushes to EXPO_PUSH_URL, which supabase/functions/.env
-// points at this fake Expo push server. pg_cron may also call the function while a test runs;
-// each Reminder is still sent once, so the tests look at what the fake received, not at who
-// sent it.
-const FAKE_PUSH_PORT = 48100;
-const CRON_SECRET = 'local-cron-secret'; // as in supabase/functions/.env
+// The send-reminders job, run here in Node with the secret key, as the Edge Function runs it,
+// against a fake Expo push server.
 
-type PushMessage = { to: string; title: string; body: string; data: { type: string; plantId: string } };
-
+/** Expo's push endpoint, on a local port. Answers DeviceNotRegistered for `gone` tokens. */
 let received: PushMessage[] = [];
-/** Tokens the fake answers with DeviceNotRegistered, as Expo does for an uninstalled app. */
-let unregisteredTokens = new Set<string>();
-let server: http.Server;
+let gone = new Set<string>();
+let reachable = true;
+let server: Server;
+let pushUrl: string;
 
 beforeAll(async () => {
-  server = http.createServer((req, res) => {
+  server = createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
+      if (!reachable) {
+        res.writeHead(503).end();
+        return;
+      }
       const messages = JSON.parse(body) as PushMessage[];
       received.push(...messages);
-      res.setHeader('content-type', 'application/json');
+      res.writeHead(200, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify({
           data: messages.map((m) =>
-            unregisteredTokens.has(m.to)
+            gone.has(m.to)
               ? { status: 'error', message: 'not registered', details: { error: 'DeviceNotRegistered' } }
               : { status: 'ok', id: crypto.randomUUID() },
           ),
@@ -41,7 +43,8 @@ beforeAll(async () => {
       );
     });
   });
-  await new Promise<void>((resolve) => server.listen(FAKE_PUSH_PORT, resolve));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  pushUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/--/api/v2/push/send`;
 });
 
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -49,57 +52,53 @@ afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 beforeEach(async () => {
   await resetData();
   received = [];
-  unregisteredTokens = new Set();
+  gone = new Set();
+  reachable = true;
 });
 
-async function runSendReminders(secret = CRON_SECRET): Promise<Response> {
-  return fetch(`${localSupabase.url}/functions/v1/send-reminders`, {
-    method: 'POST',
-    headers: { 'x-cron-secret': secret, 'content-type': 'application/json' },
-    body: '{}',
-  });
+function run(now: string) {
+  return sendReminders({ db: admin, push: { url: pushUrl }, now });
 }
 
-const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+// Ana and Bor share a flat in Ljubljana and want their Reminders at 19:00 (17:00 UTC in
+// mid October). The Fern was watered on 10 October and needs water every 3 days: due on the
+// 13th. The Cactus, watered the same day every 30 days, isn't due.
+const dueDayEvening = '2026-10-13T17:30:00Z'; // 19:30 in Ljubljana (UTC+2 in summer time)
+const nextEvening = '2026-10-14T17:30:00Z';
 
-/**
- * Ana and Bor share a flat. Their Reminder time is midnight UTC, so it has always come today.
- * The Fern is overdue (watered 10 days ago, every 3 days); the Cactus was just watered.
- */
-async function flatWithAnOverdueFern() {
+async function flatWithAFernDue() {
   const ana = await signInAsNewPerson();
   const flat = await createHousehold(ana.client, 'Flat');
   const bor = await signInAsNewPerson();
   await joinHousehold(bor.client, flat.inviteCode);
   for (const member of [ana, bor]) {
-    await setMyReminderSettings(member.client, { reminderTime: '00:00', timeZone: 'UTC' });
+    await setMyReminderSettings(member.client, { reminderTime: '19:00', timeZone: 'Europe/Ljubljana' });
   }
   const living = await createRoom(ana.client, 'Living room');
-  const plant = (name: string, intervalDays: number, lastWateredAt: string) =>
+  const plant = (name: string, intervalDays: number) =>
     createPlant(ana.client, {
       roomId: living.id,
       name,
       description: '',
       summerIntervalDays: intervalDays,
       winterIntervalDays: intervalDays,
-      lastWateredAt,
+      lastWateredAt: '2026-10-10T10:00:00Z',
     });
-  const fern = await plant('Fern', 3, daysAgo(10));
-  await plant('Cactus', 30, daysAgo(0));
+  const fern = await plant('Fern', 3);
+  await plant('Cactus', 30);
   return { ana, bor, fern };
 }
 
 describe('the send-reminders job', () => {
-  it('sends each Member a Reminder for each due Plant to every device they registered', async () => {
-    const { ana, bor, fern } = await flatWithAnOverdueFern();
+  it('sends each Member a Reminder for each due Plant, to every device they registered', async () => {
+    const { ana, bor, fern } = await flatWithAFernDue();
     await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
     await registerDevice(ana.client, { token: 'ExponentPushToken[ana-tablet]', platform: 'android' });
     await registerDevice(bor.client, { token: 'ExponentPushToken[bor-phone]', platform: 'android' });
 
-    expect((await runSendReminders()).status).toBe(200);
+    expect(await run(dueDayEvening)).toEqual({ sent: 2 });
 
-    // Polled in case a pg_cron run claimed some of them and is still sending.
-    await expect.poll(() => received.map((m) => m.to).sort()).toEqual([
+    expect(received.map((m) => m.to).sort()).toEqual([
       'ExponentPushToken[ana-phone]',
       'ExponentPushToken[ana-tablet]',
       'ExponentPushToken[bor-phone]',
@@ -107,7 +106,7 @@ describe('the send-reminders job', () => {
     for (const message of received) {
       expect(message).toMatchObject({
         title: 'Water Fern',
-        body: 'Living room · 7 days overdue',
+        body: 'Living room · due today',
         data: { type: 'reminder', plantId: fern.id },
         categoryId: 'reminder',
         channelId: 'reminders',
@@ -115,40 +114,78 @@ describe('the send-reminders job', () => {
     }
   });
 
-  it('does not send the same Reminder again the same day', async () => {
-    const { ana } = await flatWithAnOverdueFern();
+  it('sends nothing before a Member’s Reminder time', async () => {
+    const { ana } = await flatWithAFernDue();
     await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
 
-    await runSendReminders();
-    await runSendReminders();
+    await run('2026-10-13T16:59:00Z'); // 18:59 in Ljubljana
+
+    expect(received).toEqual([]);
+  });
+
+  it('does not send the same Reminder twice in a day, even from overlapping runs', async () => {
+    const { ana } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+
+    await Promise.all([run(dueDayEvening), run(dueDayEvening)]);
+    await run('2026-10-13T21:00:00Z');
 
     expect(received).toHaveLength(1);
   });
 
-  it('sends nothing for a Plant watered since it became due', async () => {
-    const { ana, fern } = await flatWithAnOverdueFern();
+  it('reminds again the next day while the Plant stays unwatered', async () => {
+    const { ana } = await flatWithAFernDue();
     await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
-    await waterPlant(ana.client, fern.id);
 
-    await runSendReminders();
+    await run(dueDayEvening);
+    await run(nextEvening);
+
+    expect(received.map((m) => m.body)).toEqual(['Living room · due today', 'Living room · 1 day overdue']);
+  });
+
+  it('stops reminding once someone waters the Plant', async () => {
+    const { ana, bor, fern } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    await waterPlant(bor.client, fern.id); // now, which is after the 14th
+
+    await run(nextEvening);
 
     expect(received).toEqual([]);
+  });
+
+  it('tries again on the next run when Expo push could not be reached', async () => {
+    const { ana } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    reachable = false;
+    expect(await run(dueDayEvening)).toEqual({ sent: 0 });
+
+    reachable = true;
+    expect(await run('2026-10-13T17:35:00Z')).toEqual({ sent: 1 });
+    expect(received).toHaveLength(1);
   });
 
   it('forgets a device that Expo says is no longer registered', async () => {
-    const { ana } = await flatWithAnOverdueFern();
+    const { ana } = await flatWithAFernDue();
     await registerDevice(ana.client, { token: 'ExponentPushToken[uninstalled]', platform: 'android' });
     await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
-    unregisteredTokens.add('ExponentPushToken[uninstalled]');
+    gone.add('ExponentPushToken[uninstalled]');
 
-    await runSendReminders();
+    await run(dueDayEvening);
 
     expect(await listMyDevices(ana.client)).toEqual([{ token: 'ExponentPushToken[ana-phone]', platform: 'android' }]);
   });
+});
 
-  it('refuses to run without the cron secret', async () => {
-    await flatWithAnOverdueFern();
-    expect((await runSendReminders('wrong')).status).toBe(403);
-    expect(received).toEqual([]);
+describe('the send-reminders Edge Function', () => {
+  it('refuses a Member', async () => {
+    const { ana } = await flatWithAFernDue();
+    const { data } = await ana.client.auth.getSession();
+
+    const response = await fetch(`${localSupabase.url}/functions/v1/send-reminders`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${data.session!.access_token}`, apikey: localSupabase.publishableKey },
+    });
+
+    expect(response.status).toBe(403);
   });
 });

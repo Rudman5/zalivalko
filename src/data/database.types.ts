@@ -209,7 +209,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "create_household":
+            "claim_reminders":
+{ Args: { "reminders": Json }; Returns: {
+              "day": string,"member_id": string,"plant_id": string
+            }[]
+                           },
+"create_household":
 { Args: { "name": string }; Returns: {
               "created_at": string,
 "created_by": string | null,
@@ -228,6 +233,9 @@ isOneToOne: false
                            },
 "delete_room":
 { Args: { "room_id": string }; Returns: undefined
+                           },
+"forget_devices":
+{ Args: { "tokens": (string)[] }; Returns: undefined
                            },
 "join_household":
 { Args: { "invite_code": string }; Returns: {
@@ -248,6 +256,9 @@ isOneToOne: false
                            },
 "register_device":
 { Args: { "platform": string,"token": string }; Returns: undefined
+                           },
+"release_reminders":
+{ Args: { "reminders": Json }; Returns: undefined
                            },
 "reminder_job_state":
 { Args: Record<PropertyKey, never>; Returns: {

@@ -126,23 +126,57 @@ $$;
 revoke execute on function public.reminder_job_state() from public, anon, authenticated;
 grant execute on function public.reminder_job_state() to service_role;
 
--- Every 5 minutes, call send-reminders. Its URL and shared secret come from Vault (set by
--- seed.sql locally, by hand on the hosted project), so this migration holds no secrets. Until
--- they are set, the call does nothing.
+-- Records Reminders as sent before they are pushed, so overlapping runs never send one twice.
+-- Takes [{memberId, plantId, day}] and returns those not already recorded.
+create function public.claim_reminders(reminders jsonb)
+returns table (member_id uuid, plant_id uuid, day date)
+language sql volatile security invoker set search_path = '' as $$
+  insert into public.reminders_sent (member_id, plant_id, day)
+  select (r ->> 'memberId')::uuid, (r ->> 'plantId')::uuid, (r ->> 'day')::date
+  from jsonb_array_elements(reminders) r
+  on conflict do nothing
+  returning reminders_sent.member_id, reminders_sent.plant_id, reminders_sent.day
+$$;
+
+-- Forgets Reminders whose push failed, so the next run tries again. Takes [{memberId, plantId, day}].
+create function public.release_reminders(reminders jsonb) returns void
+language sql volatile security invoker set search_path = '' as $$
+  delete from public.reminders_sent s
+  using jsonb_array_elements(reminders) r
+  where s.member_id = (r ->> 'memberId')::uuid and s.plant_id = (r ->> 'plantId')::uuid
+    and s.day = (r ->> 'day')::date;
+  -- A few days are enough to avoid duplicates.
+  delete from public.reminders_sent s where s.sent_at < now() - interval '7 days';
+$$;
+
+-- Forgets devices that Expo says no longer exist (the app was uninstalled).
+create function public.forget_devices(tokens text[]) returns void
+language sql volatile security invoker set search_path = '' as $$
+  delete from public.devices d where d.token = any (tokens)
+$$;
+
+revoke execute on function public.claim_reminders(jsonb), public.release_reminders(jsonb),
+  public.forget_devices(text[]) from public, anon, authenticated;
+grant execute on function public.claim_reminders(jsonb), public.release_reminders(jsonb),
+  public.forget_devices(text[]) to service_role;
+
+-- Every 5 minutes, call send-reminders with the service role key. Its URL and the key come
+-- from Vault, so this migration holds no secrets; until both are set (see README), the job does
+-- nothing.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
 select cron.schedule('send-reminders', '*/5 * * * *', $$
   select net.http_post(
     url := s.base_url || '/functions/v1/send-reminders',
-    headers := jsonb_build_object('content-type', 'application/json', 'x-cron-secret', s.secret),
+    headers := jsonb_build_object('content-type', 'application/json', 'authorization', 'Bearer ' || s.service_key),
     body := '{}'::jsonb,
     timeout_milliseconds := 30000
   )
   from (
     select
       (select decrypted_secret from vault.decrypted_secrets where name = 'functions_base_url') as base_url,
-      (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret') as secret
+      (select decrypted_secret from vault.decrypted_secrets where name = 'service_role_key') as service_key
   ) s
-  where s.base_url is not null and s.secret is not null
+  where s.base_url is not null and s.service_key is not null
 $$);
