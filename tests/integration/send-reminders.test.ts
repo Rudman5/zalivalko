@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createHousehold, joinHousehold } from '../../src/data/households.ts';
+import { createHousehold, joinHousehold, setWinter } from '../../src/data/households.ts';
 import { createPlant } from '../../src/data/plants.ts';
 import { listMyDevices, registerDevice, setMyReminderSettings } from '../../src/data/reminders.ts';
 import { createRoom } from '../../src/data/rooms.ts';
@@ -61,7 +61,7 @@ function run(now: string) {
 }
 
 // Ana and Bor share a flat in Ljubljana and want their Reminders at 19:00 (17:00 UTC in
-// mid October). The Fern was watered on 10 October and needs water every 3 days: due on the
+// mid October). The Fern was watered on 10 October and needs water every 3 days in summer (6 in winter): due on the
 // 13th. The Cactus, watered the same day every 30 days, isn't due.
 const dueDayEvening = '2026-10-13T17:30:00Z'; // 19:30 in Ljubljana (UTC+2 in summer time)
 const nextEvening = '2026-10-14T17:30:00Z';
@@ -81,7 +81,7 @@ async function flatWithAFernDue() {
       name,
       description: '',
       summerIntervalDays: intervalDays,
-      winterIntervalDays: intervalDays,
+      winterIntervalDays: intervalDays * 2,
       lastWateredAt: '2026-10-10T10:00:00Z',
     });
   const fern = await plant('Fern', 3);
@@ -112,6 +112,18 @@ describe('the send-reminders job', () => {
         channelId: 'reminders',
       });
     }
+  });
+
+  it('uses the Household’s own Winter dates', async () => {
+    const { ana } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    // With Winter from 1 October, the Fern's winter Watering interval (6 days) applies: due the 16th.
+    await setWinter(ana.client, { start: { month: 10, day: 1 }, end: { month: 3, day: 31 } });
+
+    await run(dueDayEvening);
+    expect(received).toEqual([]);
+    await run('2026-10-16T17:30:00Z');
+    expect(received.map((m) => m.body)).toEqual(['Living room · due today']);
   });
 
   it('sends nothing before a Member’s Reminder time', async () => {

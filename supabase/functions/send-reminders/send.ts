@@ -9,11 +9,11 @@
 // Expo push API: https://docs.expo.dev/push-notifications/sending-notifications/
 import { strings } from '../../../src/strings.ts';
 import {
-  DEFAULT_WINTER,
   reminderPlan,
   type Reminder,
   type ReminderMember,
   type ReminderPlant,
+  type Winter,
 } from '../../../src/watering-rules/index.ts';
 
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -56,6 +56,7 @@ type Plant = ReminderPlant & { name: string; roomName: string };
 type Member = ReminderMember & { devices: string[] };
 type HouseholdState = {
   household_id: string;
+  winter: Winter;
   members: Member[];
   plants: (Omit<Plant, 'lastWateredAt'> & { lastWateredAt: string | null })[];
 };
@@ -68,8 +69,7 @@ export async function sendReminders({ db, push, now }: SendOptions): Promise<{ s
   for (const state of households) {
     const plants = state.plants.filter((p): p is Plant => p.lastWateredAt !== null);
     const devices = new Map(state.members.map((m) => [m.id, m.devices]));
-    // TODO(ticket 08): use the Household's own Winter dates once they are stored.
-    for (const reminder of reminderPlan({ now, winter: DEFAULT_WINTER, plants, members: state.members })) {
+    for (const reminder of reminderPlan({ now, winter: state.winter, plants, members: state.members })) {
       planned.push({ reminder, devices: devices.get(reminder.memberId) ?? [] });
     }
   }

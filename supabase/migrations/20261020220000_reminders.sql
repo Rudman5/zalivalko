@@ -87,10 +87,15 @@ revoke all on public.reminders_sent from anon, authenticated;
 -- Everything the send-reminders job needs, one Household per row: its Members who have a
 -- device, with their Reminder settings, devices and recently sent Reminders, and its Plants
 -- with their Room and last Watering.
-create function public.reminder_job_state() returns table (household_id uuid, members jsonb, plants jsonb)
+create function public.reminder_job_state()
+returns table (household_id uuid, winter jsonb, members jsonb, plants jsonb)
 language sql stable security invoker set search_path = '' as $$
   select
     h.id,
+    jsonb_build_object(
+      'start', jsonb_build_object('month', h.winter_start_month, 'day', h.winter_start_day),
+      'end', jsonb_build_object('month', h.winter_end_month, 'day', h.winter_end_day)
+    ),
     (
       select coalesce(jsonb_agg(jsonb_build_object(
         'id', m.user_id,

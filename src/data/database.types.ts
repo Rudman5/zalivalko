@@ -284,7 +284,7 @@ isOneToOne: false
                            },
 "reminder_job_state":
 { Args: Record<PropertyKey, never>; Returns: {
-              "household_id": string,"members": Json,"plants": Json
+              "household_id": string,"members": Json,"plants": Json,"winter": Json
             }[]
                            },
 "remove_member":
