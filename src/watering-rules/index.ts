@@ -37,3 +37,4 @@ export {
   type CareSources,
   type CareSuggestion,
 } from './care-suggestion.ts';
+export { speciesCheck, type CheckedCandidate } from './species-check.ts';

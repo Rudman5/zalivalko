@@ -9,6 +9,7 @@ import { IdentificationError, identifyPlant, type Candidate } from '@/data/ident
 import type { Species } from '@/data/plants';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
+import { speciesCheck } from '@/watering-rules';
 
 const t = strings.identification;
 
@@ -105,6 +106,61 @@ export function IdentificationPanel({
   );
 }
 
+/**
+ * Species check for a Plant's replacement photo: identifies it and, when the Watering rules
+ * say so, asks "This looks like X (84%). Saved as Y." with Change Species and Keep. Shows
+ * nothing while identifying, offline or on failure, so it never holds up the photo change.
+ */
+export function SpeciesCheckPanel({
+  photo,
+  species,
+  onChange,
+}: {
+  photo: PickedPhoto;
+  /** The Species the Plant has now; no check without one. */
+  species: Species | null;
+  onChange: (species: Species) => void;
+}) {
+  const colors = useColors();
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [kept, setKept] = useState(false);
+  const checking = species !== null;
+
+  useEffect(() => {
+    if (!checking) return;
+    // A newer photo cancels this one, so a slow answer never describes the wrong photo.
+    let current = true;
+    setCandidates([]);
+    setKept(false);
+    readPhoto(photo)
+      .then((bytes) => identifyPlant(supabase, bytes))
+      .then(
+        (found) => current && setCandidates(found),
+        () => {}, // Offline or failed: skip the check.
+      );
+    return () => {
+      current = false;
+    };
+  }, [photo.uri, checking]);
+
+  const offer = kept ? null : speciesCheck(species, candidates);
+  if (!offer || !species) return null;
+
+  const name = (s: Species) => s.commonName ?? s.scientificName;
+  return (
+    <View
+      style={[styles.check, { borderColor: colors.border, backgroundColor: colors.chip }]}
+      accessibilityLiveRegion="polite">
+      <Body>{strings.speciesCheck.looksLike(name(offer.species), percent(offer.confidence), name(species))}</Body>
+      <View style={styles.checkActions}>
+        <TextButton title={strings.speciesCheck.change} onPress={() => onChange(offer.species)} />
+        <TextButton title={strings.speciesCheck.keep} onPress={() => setKept(true)} />
+      </View>
+      <PlantNetCredit />
+    </View>
+  );
+}
+
 function CandidateCard({
   candidate,
   selected,
@@ -179,4 +235,6 @@ const styles = StyleSheet.create({
   details: { flex: 1, gap: 4 },
   confidence: { fontSize: 14 },
   imageCredit: { fontSize: 11 },
+  check: { borderWidth: 1, borderRadius: 10, padding: 14, gap: 8 },
+  checkActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
 });
