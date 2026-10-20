@@ -191,6 +191,9 @@ isOneToOne: false
                            },
 "set_display_name":
 { Args: { "display_name": string }; Returns: string
+                           },
+"undo_watering":
+{ Args: { "watering_id": string }; Returns: undefined
                            }
           }
           Enums: {
