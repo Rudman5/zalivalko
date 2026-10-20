@@ -121,7 +121,39 @@ export function Button({
   );
 }
 
+/** A compact, text-only button for actions inside a list row. */
+export function TextButton({
+  title,
+  onPress,
+  danger: isDanger,
+  accessibilityLabel,
+}: {
+  title: string;
+  onPress: () => void;
+  danger?: boolean;
+  accessibilityLabel?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.textButton, pressed && { opacity: 0.6 }]}>
+      <Text style={[styles.textButtonText, { color: isDanger ? danger : accent }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** One line in a Card: a label on the left, actions on the right, wrapping on narrow screens. */
+export function Row({ children }: { children: ReactNode }) {
+  return <View style={styles.row}>{children}</View>;
+}
+
 const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, minHeight: 44 },
+  textButton: { paddingVertical: 8, paddingHorizontal: 4 },
+  textButtonText: { fontSize: 16, fontWeight: '600' },
   fill: { flex: 1 },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', gap: 16 },

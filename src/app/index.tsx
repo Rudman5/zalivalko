@@ -14,6 +14,7 @@ export default function HouseholdHomeScreen() {
     <Screen>
       <Title>{household?.name ?? strings.appName}</Title>
       <Body muted>{t.comingSoon}</Body>
+      <Button title={t.rooms} variant="secondary" onPress={() => router.push('/rooms')} />
       <Button title={t.settings} variant="secondary" onPress={() => router.push('/settings')} />
     </Screen>
   );
