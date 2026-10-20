@@ -18,7 +18,7 @@ export default function JoinHouseholdScreen() {
 
   async function join() {
     // Same normalisation as the server: case, spaces and dashes don't matter.
-    if (code.replace(/[\s-]/g, '').length !== 6) return setError(t.codeRequired);
+    if (code.replace(/[\s-]/g, '').length !== 8) return setError(t.codeRequired);
     setBusy(true);
     setError(null);
     try {
@@ -27,6 +27,7 @@ export default function JoinHouseholdScreen() {
     } catch (e) {
       setBusy(false);
       if (e instanceof HouseholdError && e.reason === 'invalid_invite_code') setError(t.invalidCode);
+      else if (e instanceof HouseholdError && e.reason === 'too_many_attempts') setError(t.tooManyAttempts);
       else if (e instanceof HouseholdError && e.reason === 'already_in_household') {
         setError(strings.householdErrors.alreadyInHousehold);
         await refresh();
@@ -46,7 +47,7 @@ export default function JoinHouseholdScreen() {
         autoCapitalize="characters"
         autoCorrect={false}
         autoComplete="off"
-        maxLength={8}
+        maxLength={9}
         returnKeyType="done"
         onSubmitEditing={join}
       />

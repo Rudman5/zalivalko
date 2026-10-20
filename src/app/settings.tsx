@@ -16,7 +16,13 @@ import {
   TextButton,
   Title,
 } from '@/components/ui';
-import { HouseholdError, removeMember, setMyDisplayName, type Member } from '@/data/households';
+import {
+  formatInviteCode,
+  HouseholdError,
+  removeMember,
+  setMyDisplayName,
+  type Member,
+} from '@/data/households';
 import { useMyHousehold } from '@/households/my-household';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
@@ -59,7 +65,7 @@ export default function SettingsScreen() {
 
       <Heading>{t.inviteCode}</Heading>
       <Card>
-        <BigCode>{household.inviteCode}</BigCode>
+        <BigCode>{formatInviteCode(household.inviteCode)}</BigCode>
         <Body muted>{t.inviteCodeHelp}</Body>
       </Card>
 
