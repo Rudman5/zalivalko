@@ -108,4 +108,41 @@ describe('reminderPlan', () => {
     expect(plan('2026-10-24T16:59:00Z', [ana], [dueSaturday])).toEqual([]);
     expect(plan('2026-10-24T17:00:00Z', [ana], [dueSaturday]).map((r) => r.day)).toEqual(['2026-10-24']);
   });
+
+  describe('Tomorrow (a snooze)', () => {
+    // Ana tapped Tomorrow on the Monstera's Reminder on 27 October.
+    const snoozed: ReminderMember = {
+      ...ana,
+      snoozes: [{ plantId: 'monstera', through: '2026-10-27' }],
+    };
+
+    it('skips the snoozed Plant for that Member for the rest of the day', () => {
+      expect(plan('2026-10-27T18:00:00Z', [snoozed])).toEqual([]);
+      expect(plan('2026-10-27T22:59:00Z', [snoozed])).toEqual([]);
+    });
+
+    it('reminds them again at their Reminder time the next day', () => {
+      expect(plan('2026-10-28T17:59:00Z', [snoozed])).toEqual([]);
+      expect(plan('2026-10-28T18:00:00Z', [snoozed]).map((r) => r.plant)).toEqual(['monstera', 'basil']);
+    });
+
+    it('delays only that Plant', () => {
+      const snoozedBasil = { ...ana, snoozes: [{ plantId: 'basil', through: '2026-10-28' }] };
+      expect(plan('2026-10-28T18:00:00Z', [snoozedBasil]).map((r) => r.plant)).toEqual(['monstera']);
+    });
+
+    it('does not delay other Members’ Reminders', () => {
+      const cene: ReminderMember = { id: 'cene', reminderTime: '19:00', timeZone: 'Europe/Ljubljana', sent: [] };
+      expect(plan('2026-10-27T18:00:00Z', [snoozed, cene])).toEqual([
+        { member: 'cene', plant: 'monstera', day: '2026-10-27', status: { kind: 'today' } },
+      ]);
+    });
+
+    it('skips the same day’s Reminder time when tapped in the morning on yesterday’s Reminder', () => {
+      // Tapped at 08:00 on 28 October, on the 27th's Reminder still on the screen.
+      const morningSnooze = { ...ana, snoozes: [{ plantId: 'monstera', through: '2026-10-28' }] };
+      expect(plan('2026-10-28T18:00:00Z', [morningSnooze]).map((r) => r.plant)).toEqual(['basil']);
+      expect(plan('2026-10-29T18:00:00Z', [morningSnooze]).map((r) => r.plant)).toContain('monstera');
+    });
+  });
 });
