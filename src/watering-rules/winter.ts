@@ -18,6 +18,19 @@ export function isInWinter(date: string, winter: Winter): boolean {
   return start <= end ? start <= today && today <= end : today >= start || today <= end;
 }
 
+/**
+ * The number of days a month can have, `month` 1-12. February counts 29, so a Winter may end
+ * on 29 February (in other years it then ends on 28 February).
+ */
+export function daysInMonth(month: number): number {
+  return [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
+}
+
+/** Whether a month and day name a real day of the year (29 February included). */
+export function isValidMonthDay({ month, day }: MonthDay): boolean {
+  return Number.isInteger(month) && Number.isInteger(day) && day >= 1 && day <= daysInMonth(month);
+}
+
 // Comparable position within a year; only the ordering matters.
 function positionInYear({ month, day }: MonthDay): number {
   return month * 100 + day;

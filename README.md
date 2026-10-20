@@ -42,6 +42,7 @@ src/components/       shared UI
 src/lib/supabase.ts   the app's Supabase client
 src/data/             data access layer: typed queries and mutations, shared with the integration tests
 src/watering-rules/   pure Watering rules, shared with Edge Functions (*.test.ts beside them)
+src/watering-queue/   offline Watering queue: queue.ts is plain TypeScript (unit-tested), app.ts the app's instance
 supabase/             local Supabase config, migrations, email templates, Edge Functions
 tests/integration/    tests against local Supabase, signed in as Members
 ```
@@ -56,6 +57,8 @@ Two Vitest projects run in one `pnpm test`:
 - **integration**: `tests/integration/**/*.test.ts`, against the running local Supabase. `tests/integration/helpers.ts` has `signInAsNewPerson()` (a client signed in with a real one-time code), `admin` (bypasses row-level security, for seeding only) and `resetData()` (call from `beforeEach`). Assert through the person's own client, never through `admin`. Each data access function in `src/data/` takes a client, so tests call the same functions the app does.
 
 Every table except `species` (Pl@ntNet's species list, the same for everyone) is scoped to a Household by row-level security, using `private.my_household_id()` in its policies. Writes that must check rules (creating or joining a Household) go through Postgres functions called with `rpc`.
+
+Watered taps go through the offline Watering queue (`wateringQueue` in `src/watering-queue/app.ts`): saved in AsyncStorage, sent with a device-generated id through `record_watering` (which records each id once), and retried until the server has them. Screens show pending taps as Waterings. Live updates come from Supabase Realtime on `rooms`, `plants` and `waterings` (`watchHousehold` in `src/data/live.ts`, `useLiveData` in screens), used only as a signal to reload.
 
 Leaving a Household goes through the `leave-household` Edge Function, because deleting the last Member's Household must also delete its photos, and SQL can't delete Storage objects. Plant photos live in the private `plant-photos` bucket under `<household_id>/`.
 

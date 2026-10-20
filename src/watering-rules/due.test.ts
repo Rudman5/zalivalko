@@ -29,6 +29,14 @@ describe('dueDate', () => {
     expect(dueDate('2026-07-01', monstera, southernWinter)).toBe('2026-07-15');
     expect(dueDate('2026-12-25', monstera, southernWinter)).toBe('2027-01-01');
   });
+
+  it('uses the winter Watering interval in a custom Winter that wraps past New Year', () => {
+    const longWinter = { start: { month: 10, day: 15 }, end: { month: 3, day: 15 } };
+    expect(dueDate('2026-10-14', monstera, longWinter)).toBe('2026-10-21');
+    expect(dueDate('2026-10-15', monstera, longWinter)).toBe('2026-10-29');
+    expect(dueDate('2027-03-15', monstera, longWinter)).toBe('2027-03-29');
+    expect(dueDate('2027-03-16', monstera, longWinter)).toBe('2027-03-23');
+  });
 });
 
 describe('dueStatus', () => {

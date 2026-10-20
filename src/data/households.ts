@@ -1,5 +1,6 @@
 import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
 
+import type { Winter } from '../watering-rules/index.ts';
 import type { Database } from './database.types.ts';
 
 // Typed queries and mutations for Households and Members. Each takes the signed-in person's
@@ -13,6 +14,8 @@ export type Household = {
   name: string;
   inviteCode: string;
   creatorId: string | null;
+  /** When Plants use their winter Watering interval. */
+  winter: Winter;
 };
 
 export type Member = {
@@ -34,7 +37,8 @@ export type HouseholdErrorReason =
   | 'household_would_be_deleted'
   | 'not_household_creator'
   | 'cannot_remove_yourself'
-  | 'not_a_member';
+  | 'not_a_member'
+  | 'winter_dates_invalid';
 
 export class HouseholdError extends Error {
   constructor(readonly reason: HouseholdErrorReason) {
@@ -54,6 +58,7 @@ const reasons: readonly HouseholdErrorReason[] = [
   'not_household_creator',
   'cannot_remove_yourself',
   'not_a_member',
+  'winter_dates_invalid',
 ];
 
 function fail(error: { message: string }): never {
@@ -64,7 +69,16 @@ function fail(error: { message: string }): never {
 type HouseholdRow = Database['public']['Tables']['households']['Row'];
 
 function toHousehold(row: HouseholdRow): Household {
-  return { id: row.id, name: row.name, inviteCode: row.invite_code, creatorId: row.created_by };
+  return {
+    id: row.id,
+    name: row.name,
+    inviteCode: row.invite_code,
+    creatorId: row.created_by,
+    winter: {
+      start: { month: row.winter_start_month, day: row.winter_start_day },
+      end: { month: row.winter_end_month, day: row.winter_end_day },
+    },
+  };
 }
 
 /** An invite code as Members read it out: grouped in fours, e.g. `ABCD-EFGH`. */
@@ -98,7 +112,7 @@ export async function getMyHousehold(
 ): Promise<{ household: Household; members: Member[] } | null> {
   const { data: household, error } = await client
     .from('households')
-    .select('id, name, invite_code, created_by, created_at')
+    .select('*')
     .maybeSingle();
   if (error) fail(error);
   if (!household) return null;
@@ -179,4 +193,19 @@ export async function leaveHousehold(
 export async function removeMember(client: Client, memberId: string): Promise<void> {
   const { error } = await client.rpc('remove_member', { member_id: memberId });
   if (error) fail(error);
+}
+
+/**
+ * Changes the signed-in Member's Household's Winter dates. Any Member may. Refused with
+ * `winter_dates_invalid` if either day doesn't exist (29 February is allowed).
+ */
+export async function setWinter(client: Client, winter: Winter): Promise<Winter> {
+  const { data, error } = await client.rpc('set_winter', {
+    start_month: winter.start.month,
+    start_day: winter.start.day,
+    end_month: winter.end.month,
+    end_day: winter.end.day,
+  });
+  if (error) fail(error);
+  return toHousehold(data).winter;
 }

@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { signOutThisDevice, useSession } from '@/auth/session';
 import { ReminderSettingsEditor } from '@/components/reminders';
@@ -16,17 +16,20 @@ import {
   Screen,
   TextButton,
   Title,
+  useColors,
 } from '@/components/ui';
 import {
   formatInviteCode,
   HouseholdError,
   removeMember,
   setMyDisplayName,
+  setWinter,
   type Member,
 } from '@/data/households';
 import { useMyHousehold } from '@/households/my-household';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
+import { daysInMonth, type MonthDay, type Winter } from '@/watering-rules';
 
 const t = strings.settings;
 
@@ -72,6 +75,9 @@ export default function SettingsScreen() {
         <BigCode>{formatInviteCode(household.inviteCode)}</BigCode>
         <Body muted>{t.inviteCodeHelp}</Body>
       </Card>
+
+      <Heading>{t.winter}</Heading>
+      <WinterEditor current={household.winter} onSaved={refresh} />
 
       <Heading>{t.members}</Heading>
       <Card>
@@ -137,6 +143,97 @@ function DisplayNameEditor({ current, onSaved }: { current: string; onSaved: () 
     </>
   );
 }
+
+function sameDay(a: MonthDay, b: MonthDay): boolean {
+  return a.month === b.month && a.day === b.day;
+}
+
+function WinterEditor({ current, onSaved }: { current: Winter; onSaved: () => Promise<void> }) {
+  const [winter, setDraft] = useState(current);
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const changed = !sameDay(winter.start, current.start) || !sameDay(winter.end, current.end);
+
+  function change(next: Winter) {
+    setDraft(next);
+    setMessage(null);
+  }
+
+  async function save() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      setDraft(await setWinter(supabase, winter));
+      await onSaved();
+      setMessage({ error: false, text: t.winterSaved });
+    } catch {
+      setMessage({ error: true, text: t.winterFailed });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Card>
+        <Body muted>{t.winterHelp}</Body>
+        <MonthDayPicker label={t.winterStart} value={winter.start} onChange={(start) => change({ ...winter, start })} />
+        <MonthDayPicker label={t.winterEnd} value={winter.end} onChange={(end) => change({ ...winter, end })} />
+      </Card>
+      {message?.error ? <ErrorText>{message.text}</ErrorText> : null}
+      {message && !message.error ? <Body muted>{message.text}</Body> : null}
+      {changed ? <Button title={t.saveWinter} busy={busy} onPress={save} /> : null}
+    </>
+  );
+}
+
+/** A day of the year, chosen with month and day steppers that wrap around. */
+function MonthDayPicker({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: MonthDay;
+  onChange: (value: MonthDay) => void;
+}) {
+  const colors = useColors();
+  const wrap = (n: number, size: number) => ((((n - 1) % size) + size) % size) + 1;
+
+  function stepMonth(by: number) {
+    const month = wrap(value.month + by, 12);
+    onChange({ month, day: Math.min(value.day, daysInMonth(month)) });
+  }
+
+  function stepDay(by: number) {
+    onChange({ month: value.month, day: wrap(value.day + by, daysInMonth(value.month)) });
+  }
+
+  return (
+    <Row>
+      <View style={{ minWidth: 70 }}>
+        <Body>{label}</Body>
+      </View>
+      <View style={styles.stepper}>
+        <TextButton title="‹" accessibilityLabel={t.previousDay(label)} onPress={() => stepDay(-1)} />
+        <Text style={[styles.value, styles.day, { color: colors.text }]}>{value.day}</Text>
+        <TextButton title="›" accessibilityLabel={t.nextDay(label)} onPress={() => stepDay(1)} />
+      </View>
+      <View style={styles.stepper}>
+        <TextButton title="‹" accessibilityLabel={t.previousMonth(label)} onPress={() => stepMonth(-1)} />
+        <Text style={[styles.value, styles.month, { color: colors.text }]}>{t.months[value.month - 1]}</Text>
+        <TextButton title="›" accessibilityLabel={t.nextMonth(label)} onPress={() => stepMonth(1)} />
+      </View>
+    </Row>
+  );
+}
+
+const styles = StyleSheet.create({
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  value: { fontSize: 17, fontWeight: '600', textAlign: 'center', fontVariant: ['tabular-nums'] },
+  day: { minWidth: 32 },
+  month: { minWidth: 100 },
+});
 
 function MemberRow({
   member,
