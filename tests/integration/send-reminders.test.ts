@@ -11,6 +11,7 @@ import {
   registerDevice,
   ReminderError,
   setMyReminderSettings,
+  setMyReminderStyle,
   snoozeReminder,
 } from '../../src/data/reminders.ts';
 import { createRoom } from '../../src/data/rooms.ts';
@@ -277,6 +278,86 @@ describe('Tomorrow on a Reminder (a snooze)', () => {
 
     expect(error).not.toBeNull();
     expect(await listMySnoozes(bor.client)).toEqual([]);
+  });
+});
+
+describe('the send-reminders job for a Member who chose the digest', () => {
+  // The Basil, watered the same day every 3 days, is due with the Fern.
+  async function flatWithFernAndBasilDue() {
+    const flat = await flatWithAFernDue();
+    const [living] = (await admin.from('rooms').select('id')).data!;
+    const basil = await createPlant(flat.ana.client, {
+      roomId: living.id,
+      name: 'Basil',
+      description: '',
+      summerIntervalDays: 3,
+      winterIntervalDays: 6,
+      lastWateredAt: '2026-10-10T10:00:00Z',
+    });
+    await registerDevice(flat.ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    await registerDevice(flat.bor.client, { token: 'ExponentPushToken[bor-phone]', platform: 'android' });
+    await setMyReminderStyle(flat.ana.client, 'digest');
+    return { ...flat, basil };
+  }
+
+  it('sends them one digest listing every due Plant, with Watered all, while others get one per Plant', async () => {
+    const { fern, basil } = await flatWithFernAndBasilDue();
+
+    expect(await run(dueDayEvening)).toEqual({ sent: 3 });
+
+    const toAna = received.filter((m) => m.to === 'ExponentPushToken[ana-phone]');
+    expect(toAna).toEqual([
+      expect.objectContaining({
+        title: '2 plants need water',
+        body: 'Basil, Fern',
+        data: { type: 'digest', plantIds: [basil.id, fern.id], day: '2026-10-13' },
+        categoryId: 'digest',
+        channelId: 'reminders',
+      }),
+    ]);
+    expect(received.filter((m) => m.to === 'ExponentPushToken[bor-phone]').map((m) => m.title)).toEqual([
+      'Water Basil',
+      'Water Fern',
+    ]);
+  });
+
+  it('says so when only one Plant needs water', async () => {
+    const { ana, fern } = await flatWithFernAndBasilDue();
+    await setPlantMuted(ana.client, (await admin.from('plants').select('id').eq('name', 'Basil').single()).data!.id, true);
+
+    await run(dueDayEvening);
+
+    expect(received.find((m) => m.to === 'ExponentPushToken[ana-phone]')).toMatchObject({
+      title: '1 plant needs water',
+      body: 'Fern',
+      data: { type: 'digest', plantIds: [fern.id] },
+    });
+  });
+
+  it('sends the digest once a day, and again the next day while Plants stay unwatered', async () => {
+    const { bor, basil } = await flatWithFernAndBasilDue();
+
+    await Promise.all([run(dueDayEvening), run(dueDayEvening)]);
+    await run('2026-10-13T21:00:00Z');
+    expect(received.filter((m) => m.to === 'ExponentPushToken[ana-phone]')).toHaveLength(1);
+
+    received = [];
+    await waterPlant(bor.client, basil.id);
+    await run(nextEvening);
+    expect(received.find((m) => m.to === 'ExponentPushToken[ana-phone]')).toMatchObject({
+      title: '1 plant needs water',
+      body: 'Fern',
+    });
+  });
+
+  it('tries the whole digest again on the next run when Expo push could not be reached', async () => {
+    await flatWithFernAndBasilDue();
+    reachable = false;
+    await run(dueDayEvening);
+
+    reachable = true;
+    await run('2026-10-13T17:35:00Z');
+    expect(received.find((m) => m.to === 'ExponentPushToken[ana-phone]')?.body).toBe('Basil, Fern');
   });
 });
 

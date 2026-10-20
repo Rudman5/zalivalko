@@ -7,6 +7,8 @@
 // Reminders and the Plants each Member Muted. Each Reminder is first claimed in
 // reminders_sent (Member, Plant, Member's day), so overlapping runs never send it twice; a
 // claim whose push reached none of the Member's devices is released, so the next run retries.
+// A Member who chose the digest gets one notification listing their due Plants, each claimed
+// on its own the same way, with the Watered all button.
 // Expo push API: https://docs.expo.dev/push-notifications/sending-notifications/
 import { strings } from '../../../src/strings.ts';
 import {
@@ -21,6 +23,7 @@ export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const PUSH_BATCH = 100; // Expo's limit per request
 const CHANNEL_ID = 'reminders'; // created by the app
 const CATEGORY_ID = 'reminder';
+const DIGEST_CATEGORY_ID = 'digest';
 
 /** The database calls the job needs: supabase-js's `rpc`, with the service role key. */
 // Loosely typed so that both a typed (Node) and an untyped (Deno) client fit.
@@ -45,12 +48,20 @@ export type SendOptions = {
   now: string;
 };
 
+/**
+ * What a pushed Reminder carries for the app: the Plant of a per-Plant Reminder, or the Plants
+ * listed in a digest (and its day), so a Watering elsewhere can find and clear it.
+ */
+export type ReminderData =
+  | { type: 'reminder'; plantId: string }
+  | { type: 'digest'; plantIds: string[]; day: string };
+
 /** A Reminder as pushed to a device. */
 export type PushMessage = {
   to: string;
   title: string;
   body: string;
-  data: { type: 'reminder'; plantId: string };
+  data: ReminderData;
   channelId: string;
   categoryId: string;
   priority: 'high';
@@ -98,40 +109,54 @@ export async function sendReminders({ db, push, now }: SendOptions): Promise<{ s
   if (planned.length === 0) return { sent: 0 };
 
   const claimed = new Set(
-    ((await call(db, 'claim_reminders', { reminders: planned.map((p) => toKey(p.reminder)) })) as {
+    ((await call(db, 'claim_reminders', { reminders: planned.flatMap((p) => toKeys(p.reminder)) })) as {
       member_id: string;
       plant_id: string;
       day: string;
     }[]).map((row) => keyString({ memberId: row.member_id, plantId: row.plant_id, day: row.day })),
   );
-  const toSend = planned.filter((p) => claimed.has(keyString(toKey(p.reminder))));
-  const messages = toSend.flatMap(({ reminder, devices }) =>
-    devices.map((to) => ({ reminder, message: toMessage(reminder, to) })),
+  // Only what this run claimed: another run sends the rest.
+  const toSend = planned.flatMap(({ reminder, devices }) => {
+    const mine = onlyClaimed(reminder, claimed);
+    return mine ? [{ reminder: mine, devices }] : [];
+  });
+  const messages = toSend.flatMap(({ reminder, devices }, index) =>
+    devices.map((to) => ({ index, message: toMessage(reminder, to) })),
   );
 
-  const delivered = new Set<string>();
+  const delivered = new Set<number>();
   const gone: string[] = [];
   for (let i = 0; i < messages.length; i += PUSH_BATCH) {
     const batch = messages.slice(i, i + PUSH_BATCH);
     const tickets = await pushBatch(push, batch.map((m) => m.message));
-    batch.forEach(({ reminder, message }, j) => {
+    batch.forEach(({ index, message }, j) => {
       const ticket = tickets?.[j];
-      if (ticket?.status === 'ok') delivered.add(keyString(toKey(reminder)));
+      if (ticket?.status === 'ok') delivered.add(index);
       else if (ticket?.details?.error === 'DeviceNotRegistered') gone.push(message.to);
       else if (ticket) console.error(`Expo refused a Reminder: ${ticket.message}`);
     });
   }
 
   if (gone.length > 0) await call(db, 'forget_devices', { tokens: gone });
-  const failed = toSend.map((p) => toKey(p.reminder)).filter((k) => !delivered.has(keyString(k)));
+  const failed = toSend.filter((_, index) => !delivered.has(index)).flatMap((p) => toKeys(p.reminder));
   await call(db, 'release_reminders', { reminders: failed });
   return { sent: delivered.size };
 }
 
 type Key = { memberId: string; plantId: string; day: string };
 
-function toKey(r: Reminder): Key {
-  return { memberId: r.memberId, plantId: r.plant.id, day: r.day };
+/** A per-Plant Reminder is one claim; a digest is one for each of its Plants. */
+function toKeys(r: Reminder): Key[] {
+  const plants = r.kind === 'digest' ? r.plants.map((p) => p.plant) : [r.plant];
+  return plants.map((plant) => ({ memberId: r.memberId, plantId: plant.id, day: r.day }));
+}
+
+/** The Reminder as far as this run claimed it, or null if it claimed none of it. */
+function onlyClaimed(r: Reminder<Plant>, claimed: Set<string>): Reminder<Plant> | null {
+  const isClaimed = (plant: Plant) => claimed.has(keyString({ memberId: r.memberId, plantId: plant.id, day: r.day }));
+  if (r.kind === 'plant') return isClaimed(r.plant) ? r : null;
+  const plants = r.plants.filter((p) => isClaimed(p.plant));
+  return plants.length > 0 ? { ...r, plants } : null;
 }
 
 function keyString(k: Key): string {
@@ -145,6 +170,18 @@ async function call(db: RemindersDatabase, fn: Parameters<RemindersDatabase['rpc
 }
 
 function toMessage(reminder: Reminder<Plant>, to: string): PushMessage {
+  if (reminder.kind === 'digest') {
+    return {
+      to,
+      title: strings.reminders.digestTitle(reminder.plants.length),
+      body: strings.reminders.digestBody(reminder.plants.map((p) => p.plant.name)),
+      data: { type: 'digest', plantIds: reminder.plants.map((p) => p.plant.id), day: reminder.day },
+      channelId: CHANNEL_ID,
+      categoryId: DIGEST_CATEGORY_ID,
+      priority: 'high',
+      sound: 'default',
+    };
+  }
   return {
     to,
     title: strings.reminders.title(reminder.plant.name),

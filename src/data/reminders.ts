@@ -11,7 +11,11 @@ export type ReminderSettings = {
 
 export const DEFAULT_REMINDER_TIME = '19:00';
 
-export type ReminderErrorReason = 'not_in_household' | 'time_zone_invalid' | 'plant_not_found';
+export type ReminderErrorReason =
+  | 'not_in_household'
+  | 'time_zone_invalid'
+  | 'plant_not_found'
+  | 'reminder_style_invalid';
 
 export class ReminderError extends Error {
   constructor(readonly reason: ReminderErrorReason) {
@@ -21,7 +25,7 @@ export class ReminderError extends Error {
 }
 
 function fail(error: { message: string }): never {
-  for (const reason of ['not_in_household', 'time_zone_invalid', 'plant_not_found'] as const) {
+  for (const reason of ['not_in_household', 'time_zone_invalid', 'plant_not_found', 'reminder_style_invalid'] as const) {
     if (error.message === reason) throw new ReminderError(reason);
   }
   throw new Error(error.message);
@@ -51,6 +55,25 @@ export async function setMyReminderSettings(
     reminder_time: settings.reminderTime,
     time_zone: settings.timeZone,
   });
+  if (error) fail(error);
+}
+
+/** One Reminder per due Plant (the default), or a single daily digest listing them all. */
+export type ReminderStyle = 'plant' | 'digest';
+
+/** The signed-in Member's Reminder style; per-Plant if they aren't in a Household. */
+export async function getMyReminderStyle(client: Client): Promise<ReminderStyle> {
+  const { data: auth } = await client.auth.getSession();
+  const me = auth.session?.user.id;
+  if (!me) return 'plant';
+  const { data, error } = await client.from('members').select('reminder_style').eq('user_id', me).maybeSingle();
+  if (error) fail(error);
+  return data?.reminder_style === 'digest' ? 'digest' : 'plant';
+}
+
+/** Changes the signed-in Member's Reminder style. Affects only their own Reminders. */
+export async function setMyReminderStyle(client: Client, style: ReminderStyle): Promise<void> {
+  const { error } = await client.rpc('set_reminder_style', { reminder_style: style });
   if (error) fail(error);
 }
 

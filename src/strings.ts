@@ -307,6 +307,10 @@ export const strings = {
     // The buttons on a per-Plant Reminder.
     wateredAction: 'Watered',
     tomorrowAction: 'Tomorrow',
+    // The daily digest, for Members who chose it, and its button.
+    digestTitle: (count: number) => (count === 1 ? '1 plant needs water' : `${count} plants need water`),
+    digestBody: (plants: readonly string[]) => plants.join(', '),
+    wateredAllAction: 'Watered all',
   },
   leaveHousehold: {
     title: (household: string) => `Leave ${household}?`,
