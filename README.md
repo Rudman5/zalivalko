@@ -16,6 +16,8 @@ pnpm install
 |---|---|
 | Start Supabase, point the app at it, start Metro | `pnpm dev` |
 | Start / stop local Supabase only | `pnpm db:start` / `pnpm db:stop` |
+| Give this worktree its own local Supabase (slot 1-9) / back to the default | `pnpm db:slot <n>` / `pnpm db:slot off` |
+| Stop every local Supabase of this app, in any worktree | `pnpm db:stop-all` |
 | Re-apply migrations and seed (wipes local data) | `pnpm db:reset` |
 | Regenerate database types after a migration | `pnpm db:types` |
 | Re-point the app at local Supabase | `pnpm env:local` |
@@ -38,6 +40,10 @@ pnpm install
 Locally, Supabase doesn't send real email. Every sign-in code lands in Mailpit at http://127.0.0.1:54324. Studio (the database UI) is at http://127.0.0.1:54323.
 
 Changes to `supabase/config.toml` or `supabase/templates/`, and new Edge Functions in `supabase/functions/`, need `pnpm db:stop && pnpm db:start`.
+
+### Several worktrees at once
+
+Every worktree shares project `zalivalko` and its ports until one claims a slot: `pnpm db:slot 2` gives it project `zalivalko-s2`, every `5432x` port plus 2000 (API on 56321, Mailpit on 56324) and inspector port 8283. The slot lives in `supabase/.env.local` (not committed), which the Supabase CLI reads as overrides of `config.toml`, so every command works unchanged in it. `pnpm db:slot off` goes back to the default.
 
 ## Layout
 

@@ -9,6 +9,8 @@
     "env:local": "node scripts/write-env-local.mjs",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
+    "db:stop-all": "node scripts/db-stop-all.mjs",
+    "db:slot": "node scripts/db-slot.mjs",
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local > src/data/database.types.ts",
     "typecheck": "tsc --noEmit",
