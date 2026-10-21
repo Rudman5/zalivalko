@@ -4,7 +4,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { signOutThisDevice, useSession } from '@/auth/session';
 import { PauseReminders } from '@/components/mutes';
-import { ReminderSettingsEditor } from '@/components/reminders';
+import { ReminderSettingsEditor, ReminderStyleChooser } from '@/components/reminders';
 import {
   BigCode,
   Body,
@@ -67,6 +67,7 @@ export default function SettingsScreen() {
 
       <Heading>{t.reminders}</Heading>
       <ReminderSettingsEditor />
+      <ReminderStyleChooser />
       <PauseReminders />
 
       <Heading>{t.householdName}</Heading>

@@ -62,6 +62,10 @@ _Avoid_: Check-off, log entry, completion
 A notification telling a Member that a Plant is due for Watering. Every Member gets Reminders unless they have muted that Plant or paused all Reminders.
 _Avoid_: Alert, alarm, task
 
+**Reminder style**:
+A Member's choice between one Reminder per due Plant (the default) and a single daily **digest** listing every due Plant, with a Watered all button.
+_Avoid_: Notification mode, summary
+
 **Mute**:
 A Member choosing not to get Reminders for one Plant. It affects only that Member.
 _Avoid_: Opt out, unsubscribe, ignore

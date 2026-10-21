@@ -277,7 +277,7 @@ export const strings = {
     back: 'Back',
     reminders: 'Reminders',
     reminderTimeHelp: (timeZone: string) =>
-      `You get a Reminder for each Plant that needs water at this time every day (${timeZone}).`,
+      `You get your Reminders for the Plants that need water at this time every day (${timeZone}).`,
     changeReminderTime: 'Change',
     reminderTimeLabel: (time: string) => `Reminder time ${time}. Change it`,
     reminderTimeSaved: 'Saved.',
@@ -289,6 +289,13 @@ export const strings = {
     pauseHelp: 'Going away? Pause your Reminders. Everyone else in the Household still gets theirs.',
     pausedHelp: "Your Reminders are paused, so you won't get any until you resume them. Plants still show in the Agenda.",
     pauseFailed: "Couldn't change this. Check your connection and try again.",
+    reminderStyle: 'Reminder style',
+    reminderStylePlant: 'One per Plant',
+    reminderStyleDigest: 'Daily digest',
+    reminderStylePlantHelp: 'A separate Reminder for each Plant, with Watered and Tomorrow buttons.',
+    reminderStyleDigestHelp:
+      'One Reminder listing every Plant that needs water, with a Watered all button. Tap it to open the Agenda.',
+    reminderStyleFailed: "Couldn't change the Reminder style. Check your connection and try again.",
   },
   reminders: {
     // The notification itself.

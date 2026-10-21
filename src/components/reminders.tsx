@@ -1,13 +1,17 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 
 import { Body, Button, Card, ErrorText, Heading, Row, TextButton, useColors } from '@/components/ui';
 import {
   DEFAULT_REMINDER_TIME,
   getMyReminderSettings,
+  getMyReminderStyle,
   setMyReminderSettings,
+  setMyReminderStyle,
   type ReminderSettings,
+  type ReminderStyle,
 } from '@/data/reminders';
 import { supabase } from '@/lib/supabase';
 import {
@@ -103,6 +107,62 @@ export function ReminderSettingsEditor() {
           <Button title={ts.turnOnNotifications} variant="secondary" onPress={turnOn} />
         </>
       ) : null}
+    </>
+  );
+}
+
+/** In Settings: one Reminder per due Plant (the default) or a single daily digest. */
+export function ReminderStyleChooser() {
+  const [style, setStyle] = useState<ReminderStyle | null>(null);
+  const [busy, setBusy] = useState<ReminderStyle | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      getMyReminderStyle(supabase)
+        .then(setStyle)
+        .catch(() => {});
+    }, []),
+  );
+
+  async function choose(next: ReminderStyle) {
+    if (next === style || busy) return;
+    setBusy(next);
+    setFailed(false);
+    try {
+      await setMyReminderStyle(supabase, next);
+      setStyle(next);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (style === null) return null;
+  return (
+    <>
+      <Heading>{ts.reminderStyle}</Heading>
+      <Row>
+        <View style={{ flex: 1, minWidth: 140 }}>
+          <Button
+            title={ts.reminderStylePlant}
+            variant={style === 'plant' ? 'primary' : 'secondary'}
+            busy={busy === 'plant'}
+            onPress={() => choose('plant')}
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 140 }}>
+          <Button
+            title={ts.reminderStyleDigest}
+            variant={style === 'digest' ? 'primary' : 'secondary'}
+            busy={busy === 'digest'}
+            onPress={() => choose('digest')}
+          />
+        </View>
+      </Row>
+      <Body muted>{style === 'digest' ? ts.reminderStyleDigestHelp : ts.reminderStylePlantHelp}</Body>
+      {failed ? <ErrorText>{ts.reminderStyleFailed}</ErrorText> : null}
     </>
   );
 }
