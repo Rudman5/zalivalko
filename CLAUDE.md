@@ -21,3 +21,4 @@ Commands, layout and the test harness are in `README.md`. In short: `pnpm dev` r
 - Put UI strings in `src/strings.ts`. Use `GLOSSARY.md` terms in code and tests.
 - Write tests at the spec's seams: Watering rules unit tests, and integration tests in `tests/integration/` signed in as Members.
 - Stop local Supabase (`pnpm db:stop`) when you finish.
+- Platform gotchas (Supabase, Expo notifications, Storage, Realtime, Android builds): read `docs/notes/README.md` before working with one of them.
