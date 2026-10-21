@@ -1,6 +1,6 @@
 // Makes a Species' Care suggestion from Perenual and Wikipedia, cached per Species.
 //
-// Plain TypeScript that imports only the Watering rules, so the Edge Function (Deno) and the
+// Plain TypeScript with only relative imports (the Watering rules and _shared), so the Edge Function (Deno) and the
 // integration tests (Node, against fake Perenual and Wikipedia) run the same code.
 //
 // Perenual: GET {url}/api/v2/species-list?key=…&q=<name> → { data: [{ id, scientific_name: [..] }] },
@@ -12,6 +12,10 @@
 // https://en.wikipedia.org/api/rest_v1/
 
 import { careSuggestion } from '../../../src/watering-rules/index.ts';
+import { call, DatabaseError, type RpcDatabase } from '../_shared/database.ts';
+import { fetchJson, OutsideServiceError } from '../_shared/outside-service.ts';
+
+export { DatabaseError, OutsideServiceError };
 
 /** A Care suggestion, with the Wikipedia page its description comes from (for the credit). */
 export type SuggestedCare = {
@@ -21,15 +25,8 @@ export type SuggestedCare = {
   descriptionUrl: string | null;
 };
 
-/** The database calls suggesting care needs: supabase-js's `rpc`, with the secret key. */
-// Loosely typed so that both a typed (Node) and an untyped (Deno) client fit.
-export type CareSuggestionDatabase = {
-  // deno-lint-ignore no-explicit-any
-  rpc(fn: 'cached_care_suggestion' | 'save_care_suggestion', args: any): PromiseLike<{
-    data: unknown;
-    error: { message: string } | null;
-  }>;
-};
+/** The database calls suggesting care needs. */
+export type CareSuggestionDatabase = RpcDatabase<'cached_care_suggestion' | 'save_care_suggestion'>;
 
 export type SuggestCareOptions = {
   perenual: { url: string; apiKey: string };
@@ -38,26 +35,6 @@ export type SuggestCareOptions = {
   /** Now, for deciding whether a cached "nothing found" is old enough to ask the sources again. */
   now?: Date;
 };
-
-/**
- * Perenual or Wikipedia failed or couldn't be reached (status 0). Safe to log: Perenual's
- * request URL carries the API key, so neither it nor anything the service or fetch said
- * (which may quote the URL) goes into this error.
- */
-export class CareSourceError extends Error {
-  constructor(readonly source: 'Perenual' | 'Wikipedia', readonly status: number, problem: string) {
-    super(status === 0 ? `${source} couldn't be reached: ${problem}` : `${source} answered ${status}: ${problem}`);
-    this.name = 'CareSourceError';
-  }
-}
-
-/** Reading or writing the cache failed. Its message is the database's, which never sees the key. */
-export class CareCacheError extends Error {
-  constructor(fn: string, message: string) {
-    super(`${fn} failed: ${message}`);
-    this.name = 'CareCacheError';
-  }
-}
 
 /** A Species with nothing found is asked about again after this long, in case the sources learnt it. */
 const RETRY_NOTHING_FOUND_AFTER_DAYS = 30;
@@ -114,7 +91,7 @@ async function perenualBenchmark(perenual: SuggestCareOptions['perenual'], name:
   search.search = new URLSearchParams({ key: perenual.apiKey, q: name }).toString();
   const found = await getJson('Perenual', search);
   const list = isObject(found) && Array.isArray(found.data) ? found.data : null;
-  if (!list) throw new CareSourceError('Perenual', 200, 'expected a list of species');
+  if (!list) throw new OutsideServiceError('Perenual', 200, 'expected a list of species');
 
   // Only the Species itself: a cultivar or another Species could need different care.
   const wanted = name.toLowerCase();
@@ -145,35 +122,20 @@ async function wikipediaSummary(
   return { extract: page.extract, url };
 }
 
-async function getJson(
-  source: CareSourceError['source'],
-  url: URL,
-  { notFoundIsNull = false } = {},
-): Promise<unknown> {
-  // fetch's own errors can quote the URL, key included, so they're replaced, not wrapped.
-  let response: Response;
-  try {
-    response = await fetch(url, {
+function getJson(service: 'Perenual' | 'Wikipedia', url: URL, options: { notFoundIsNull?: boolean } = {}) {
+  return fetchJson(
+    service,
+    url,
+    {
       headers: {
         accept: 'application/json',
         // Wikipedia asks API clients to say who they are.
         'user-agent': 'Zalivalko/1.0 (household plant-watering app)',
       },
       signal: AbortSignal.timeout(10_000),
-    });
-  } catch {
-    throw new CareSourceError(source, 0, 'network error');
-  }
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => {});
-    if (notFoundIsNull && response.status === 404) return null;
-    throw new CareSourceError(source, response.status, 'request failed');
-  }
-  try {
-    return await response.json();
-  } catch {
-    throw new CareSourceError(source, response.status, 'unreadable answer');
-  }
+    },
+    options,
+  );
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -184,10 +146,4 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function namesOf(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   return Array.isArray(value) ? value.filter((n): n is string => typeof n === 'string') : [];
-}
-
-async function call(db: CareSuggestionDatabase, fn: Parameters<CareSuggestionDatabase['rpc']>[0], args: Record<string, unknown>) {
-  const { data, error } = await db.rpc(fn, args);
-  if (error) throw new CareCacheError(fn, error.message);
-  return data;
 }

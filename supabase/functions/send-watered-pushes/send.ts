@@ -10,18 +10,13 @@
 // Reminder then stays up until the Member dismisses it.
 // Expo push API: https://docs.expo.dev/push-notifications/sending-notifications/
 
+import { call, type RpcDatabase } from '../_shared/database.ts';
+
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const PUSH_BATCH = 100; // Expo's limit per request
 
-/** The database calls the job needs: supabase-js's `rpc`, with the service role key. */
-// Loosely typed so that both a typed (Node) and an untyped (Deno) client fit.
-export type WateredPushesDatabase = {
-  rpc(
-    fn: 'claim_watered_pushes' | 'release_watered_pushes' | 'forget_devices',
-    // deno-lint-ignore no-explicit-any
-    args?: any,
-  ): PromiseLike<{ data: unknown; error: { message: string } | null }>;
-};
+/** The database calls the job needs, with the service role key. */
+export type WateredPushesDatabase = RpcDatabase<'claim_watered_pushes' | 'release_watered_pushes' | 'forget_devices'>;
 
 export type SendWateredPushesOptions = {
   db: WateredPushesDatabase;
@@ -81,12 +76,6 @@ export async function sendWateredPushes({ db, push }: SendWateredPushesOptions):
 
 function toMessage(plantId: string, to: string): WateredPushMessage {
   return { to, data: { type: 'watered', plantId }, priority: 'high', contentAvailable: true };
-}
-
-async function call(db: WateredPushesDatabase, fn: Parameters<WateredPushesDatabase['rpc']>[0], args?: object) {
-  const { data, error } = await db.rpc(fn, args);
-  if (error) throw new Error(`${fn} failed: ${error.message}`);
-  return data;
 }
 
 /** Sends one batch; a ticket per message, or null if Expo couldn't be reached or refused it all. */

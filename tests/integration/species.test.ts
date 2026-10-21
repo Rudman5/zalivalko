@@ -5,7 +5,7 @@ import { createHousehold, joinHousehold } from '../../src/data/households.ts';
 import { createPlant, getPlant, PlantError, updatePlant } from '../../src/data/plants.ts';
 import { createRoom } from '../../src/data/rooms.ts';
 import { searchSpecies } from '../../src/data/species.ts';
-import { PlantNetError, refreshSpeciesList } from '../../supabase/functions/refresh-species/refresh.ts';
+import { OutsideServiceError, refreshSpeciesList } from '../../supabase/functions/refresh-species/refresh.ts';
 import { FakePlantNet } from './fake-plantnet.ts';
 import { admin, newAppClient, resetData, signInAsNewPerson } from './helpers.ts';
 
@@ -153,7 +153,7 @@ describe('refreshing the species list from Pl@ntNet', () => {
 
     plantnet.species = [houseplants[0], houseplants[1], houseplants[2]];
     plantnet.failOnPage = 2;
-    await expect(refresh()).rejects.toBeInstanceOf(PlantNetError);
+    await expect(refresh()).rejects.toBeInstanceOf(OutsideServiceError);
 
     expect((await searchSpecies(client, 'ficus')).map((s) => s.scientificName)).toEqual(['Ficus lyrata']);
   });
@@ -163,7 +163,7 @@ describe('refreshing the species list from Pl@ntNet', () => {
 
     const failure = refreshSpeciesList({ plantnet: { url: plantnet.url, apiKey: 'wrong-key' }, db: admin });
 
-    await expect(failure).rejects.toMatchObject({ name: 'PlantNetError', status: 401 });
+    await expect(failure).rejects.toMatchObject({ name: 'OutsideServiceError', service: 'Pl@ntNet', status: 401 });
     await expect(failure).rejects.not.toHaveProperty('message', expect.stringContaining('wrong-key'));
   });
 
@@ -181,8 +181,8 @@ describe('refreshing the species list from Pl@ntNet', () => {
       db: admin,
     }).catch((e: unknown) => e);
 
-    expect(failed).toMatchObject({ name: 'PlantNetError', status: 500 });
-    expect(unreachable).toMatchObject({ name: 'PlantNetError', status: 0 });
+    expect(failed).toMatchObject({ name: 'OutsideServiceError', service: 'Pl@ntNet', status: 500 });
+    expect(unreachable).toMatchObject({ name: 'OutsideServiceError', service: 'Pl@ntNet', status: 0 });
     for (const error of [failed, unreachable]) {
       const logged = [String(error), (error as Error).stack, JSON.stringify(error), String((error as Error).cause)];
       expect(logged.join('\n')).not.toContain(FakePlantNet.apiKey);

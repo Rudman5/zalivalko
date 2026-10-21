@@ -135,7 +135,7 @@ describe('when Perenual or Wikipedia fails', () => {
     perenual.species = [monstera];
     wikipedia.failWith = 503;
 
-    await expect(suggest('Plantus imaginarius')).rejects.toMatchObject({ name: 'CareSourceError', source: 'Wikipedia', status: 503 });
+    await expect(suggest('Plantus imaginarius')).rejects.toMatchObject({ name: 'OutsideServiceError', service: 'Wikipedia', status: 503 });
 
     wikipedia.failWith = null;
     wikipedia.pages = [{ title: 'Plantus imaginarius', extract: 'It was found after all.' }];
@@ -159,9 +159,9 @@ describe('when Perenual or Wikipedia fails', () => {
       db: admin,
     }).catch((e: unknown) => e);
 
-    expect(refused).toMatchObject({ name: 'CareSourceError' });
-    expect(failed).toMatchObject({ name: 'CareSourceError' });
-    expect(unreachable).toMatchObject({ name: 'CareSourceError', status: 0 });
+    expect(refused).toMatchObject({ name: 'OutsideServiceError', service: 'Perenual' });
+    expect(failed).toMatchObject({ name: 'OutsideServiceError', service: 'Perenual' });
+    expect(unreachable).toMatchObject({ name: 'OutsideServiceError', service: 'Perenual', status: 0 });
     for (const error of [refused, failed, unreachable]) {
       const logged = [String(error), (error as Error).stack, JSON.stringify(error), String((error as Error).cause)];
       expect(logged.join('\n')).not.toContain('wrong-key');

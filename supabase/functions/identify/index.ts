@@ -16,8 +16,9 @@
 // Pl@ntNet's address (for a fake).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+import { bearerToken, json } from '../_shared/http.ts';
 import { readAtMost } from '../_shared/read-at-most.ts';
-import { identifySpecies, PlantNetError } from './identify.ts';
+import { identifySpecies, OutsideServiceError } from './identify.ts';
 
 const PHOTO_TYPES = ['image/jpeg', 'image/png'];
 // The app sends JPEGs of at most 1600 pixels a side, well under this.
@@ -32,7 +33,7 @@ const admin = createClient(
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  const token = bearerToken(req);
   const { data: auth } = token ? await admin.auth.getUser(token) : { data: { user: null } };
   if (!auth.user) return json({ error: 'not_signed_in' }, 401);
 
@@ -66,8 +67,8 @@ Deno.serve(async (req) => {
     const candidates = await identifySpecies({ plantnet: { url, apiKey }, photo: { bytes, contentType } });
     return json({ candidates });
   } catch (e) {
-    // Only PlantNetError is known to be free of the API key; never log the raw error.
-    if (e instanceof PlantNetError) {
+    // Only OutsideServiceError is known to be free of the API key; never log the raw error.
+    if (e instanceof OutsideServiceError) {
       console.error(`Identification failed: ${e.message}`);
       return json({ error: 'plantnet_failed', status: e.status }, 502);
     }
@@ -75,10 +76,3 @@ Deno.serve(async (req) => {
     return json({ error: 'internal' }, 500);
   }
 });
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-}

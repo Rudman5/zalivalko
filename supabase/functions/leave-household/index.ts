@@ -11,6 +11,8 @@
 // the Storage API.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
+import { bearerToken, json } from '../_shared/http.ts';
+
 const PHOTOS_BUCKET = 'plant-photos';
 const KNOWN_ERRORS = ['not_in_household', 'household_would_be_deleted'];
 
@@ -23,7 +25,7 @@ const admin = createClient(
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  const token = bearerToken(req);
   const { data: auth } = token ? await admin.auth.getUser(token) : { data: { user: null } };
   if (!auth.user) return json({ error: 'not_signed_in' }, 401);
 
@@ -64,11 +66,4 @@ async function removeFolder(client: SupabaseClient, prefix: string): Promise<voi
     }
     if (items.length < 1000) return;
   }
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
 }

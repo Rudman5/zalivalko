@@ -119,10 +119,10 @@ describe('Identification by Pl@ntNet', () => {
     await closed.stop();
     const unreachable = await identify(FakePlantNet.apiKey, closedUrl).catch((e: unknown) => e);
 
-    expect(refused).toMatchObject({ name: 'PlantNetError', status: 401 });
-    expect(failed).toMatchObject({ name: 'PlantNetError', status: 500 });
-    expect(overLimit).toMatchObject({ name: 'PlantNetError', status: 429 });
-    expect(unreachable).toMatchObject({ name: 'PlantNetError', status: 0 });
+    expect(refused).toMatchObject({ name: 'OutsideServiceError', service: 'Pl@ntNet', status: 401 });
+    expect(failed).toMatchObject({ name: 'OutsideServiceError', service: 'Pl@ntNet', status: 500 });
+    expect(overLimit).toMatchObject({ name: 'OutsideServiceError', service: 'Pl@ntNet', status: 429 });
+    expect(unreachable).toMatchObject({ name: 'OutsideServiceError', service: 'Pl@ntNet', status: 0 });
     for (const error of [refused, failed, overLimit, unreachable]) {
       const logged = [String(error), (error as Error).stack, JSON.stringify(error), String((error as Error).cause)];
       expect(logged.join('\n')).not.toContain(FakePlantNet.apiKey);

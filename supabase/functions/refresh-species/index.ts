@@ -12,17 +12,17 @@
 // Pl@ntNet's address (for a fake).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-import { PlantNetError, refreshSpeciesList, SpeciesDatabaseError } from './refresh.ts';
+import { bearerToken, isServiceKey, json } from '../_shared/http.ts';
+import { DatabaseError, OutsideServiceError, refreshSpeciesList } from './refresh.ts';
 
-const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceRoleKey, {
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  const token = bearerToken(req);
   if (!token || !isServiceKey(token)) return json({ error: 'forbidden' }, 403);
 
   const apiKey = Deno.env.get('PLANTNET_API_KEY');
@@ -34,30 +34,12 @@ Deno.serve(async (req) => {
   } catch (e) {
     // Only errors known to be free of the API key are logged in full; never the raw error,
     // which could quote the request URL.
-    if (e instanceof PlantNetError) {
+    if (e instanceof OutsideServiceError) {
       console.error(`Refreshing the species list failed: ${e.message}`);
       return json({ error: 'plantnet_failed', status: e.status }, 502);
     }
-    if (e instanceof SpeciesDatabaseError) console.error(`Refreshing the species list failed: ${e.message}`);
+    if (e instanceof DatabaseError) console.error(`Refreshing the species list failed: ${e.message}`);
     else console.error(`Refreshing the species list failed: ${e instanceof Error ? e.name : 'unknown error'}`);
     return json({ error: 'internal' }, 500);
   }
 });
-
-/** The legacy service role key, or one of the project's secret keys. */
-function isServiceKey(token: string): boolean {
-  if (token === serviceRoleKey) return true;
-  try {
-    const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
-    return Object.values(secretKeys).includes(token);
-  } catch {
-    return false;
-  }
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-}

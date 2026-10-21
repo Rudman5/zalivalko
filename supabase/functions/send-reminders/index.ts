@@ -8,17 +8,17 @@
 // the Expo project has enhanced push security turned on.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+import { bearerToken, isServiceKey, json } from '../_shared/http.ts';
 import { EXPO_PUSH_URL, sendReminders } from './send.ts';
 
-const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceRoleKey, {
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  const token = bearerToken(req);
   if (!token || !isServiceKey(token)) return json({ error: 'forbidden' }, 403);
 
   try {
@@ -37,18 +37,3 @@ Deno.serve(async (req) => {
     return json({ error: 'internal' }, 500);
   }
 });
-
-/** The legacy service role key, or one of the project's secret keys. */
-function isServiceKey(token: string): boolean {
-  if (token === serviceRoleKey) return true;
-  try {
-    const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
-    return Object.values(secretKeys).includes(token);
-  } catch {
-    return false;
-  }
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-}

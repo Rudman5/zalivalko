@@ -11,7 +11,7 @@
 
 import { callPlantNet, type PlantNetConfig, strings } from '../_shared/plantnet.ts';
 
-export { PlantNetError } from '../_shared/plantnet.ts';
+export { OutsideServiceError } from '../_shared/plantnet.ts';
 
 /** How many candidates Identification gives. */
 export const MAX_CANDIDATES = 3;
@@ -42,7 +42,7 @@ type PlantNetResult = {
 
 /**
  * The top 3 candidate Species for the photo, most likely first, or none when Pl@ntNet
- * recognises nothing. Throws PlantNetError when Pl@ntNet refuses, fails or can't be reached.
+ * recognises nothing. Throws OutsideServiceError when Pl@ntNet refuses, fails or can't be reached.
  */
 export async function identifySpecies({
   plantnet,
@@ -54,15 +54,14 @@ export async function identifySpecies({
   const form = new FormData();
   form.append('images', new Blob([photo.bytes], { type: photo.contentType }), 'photo');
   form.append('organs', 'auto');
-  const NOT_FOUND = 404;
-  const { status, body } = await callPlantNet(
+  // Pl@ntNet answers 404 when it recognises no Species.
+  const body = await callPlantNet(
     plantnet,
     '/v2/identify/all',
     { lang: 'en', 'nb-results': String(MAX_CANDIDATES), 'include-related-images': 'true' },
     { method: 'POST', body: form },
-    [NOT_FOUND],
+    { notFoundIsNull: true },
   );
-  if (status === NOT_FOUND) return [];
   const results = (body as { results?: unknown } | null)?.results;
   if (!Array.isArray(results)) return [];
   return (results as PlantNetResult[])

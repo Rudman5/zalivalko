@@ -14,7 +14,8 @@
 // override the services' addresses (for fakes).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-import { CareCacheError, CareSourceError, suggestCare } from './suggest.ts';
+import { bearerToken, json } from '../_shared/http.ts';
+import { DatabaseError, OutsideServiceError, suggestCare } from './suggest.ts';
 
 const MAX_NAME_LENGTH = 200;
 
@@ -25,7 +26,7 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  const token = bearerToken(req);
   const { data: auth } = token ? await admin.auth.getUser(token) : { data: { user: null } };
   if (!auth.user) return json({ error: 'not_signed_in' }, 401);
 
@@ -46,19 +47,12 @@ Deno.serve(async (req) => {
   } catch (e) {
     // Only errors known to be free of the API key are logged in full; never the raw error,
     // which could quote the request URL.
-    if (e instanceof CareSourceError) {
+    if (e instanceof OutsideServiceError) {
       console.error(`Making a Care suggestion failed: ${e.message}`);
       return json({ error: 'suggestion_failed' }, 502);
     }
-    if (e instanceof CareCacheError) console.error(`Making a Care suggestion failed: ${e.message}`);
+    if (e instanceof DatabaseError) console.error(`Making a Care suggestion failed: ${e.message}`);
     else console.error(`Making a Care suggestion failed: ${e instanceof Error ? e.name : 'unknown error'}`);
     return json({ error: 'internal' }, 500);
   }
 });
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-}

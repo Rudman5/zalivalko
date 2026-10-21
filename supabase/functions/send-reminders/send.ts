@@ -11,6 +11,7 @@
 // claimed on its own the same way, with the Watered all button.
 // Expo push API: https://docs.expo.dev/push-notifications/sending-notifications/
 import { strings } from '../../../src/strings.ts';
+import { call, type RpcDatabase } from '../_shared/database.ts';
 import {
   reminderPlan,
   type Reminder,
@@ -25,21 +26,15 @@ const CHANNEL_ID = 'reminders'; // created by the app
 const CATEGORY_ID = 'reminder';
 const DIGEST_CATEGORY_ID = 'digest';
 
-/** The database calls the job needs: supabase-js's `rpc`, with the service role key. */
-// Loosely typed so that both a typed (Node) and an untyped (Deno) client fit.
-export type RemindersDatabase = {
-  rpc(
-    fn:
-      | 'reminder_job_state'
-      | 'reminder_job_mutes'
-      | 'reminder_job_snoozes'
-      | 'claim_reminders'
-      | 'release_reminders'
-      | 'forget_devices',
-    // deno-lint-ignore no-explicit-any
-    args?: any,
-  ): PromiseLike<{ data: unknown; error: { message: string } | null }>;
-};
+/** The database calls the job needs, with the service role key. */
+export type RemindersDatabase = RpcDatabase<
+  | 'reminder_job_state'
+  | 'reminder_job_mutes'
+  | 'reminder_job_snoozes'
+  | 'claim_reminders'
+  | 'release_reminders'
+  | 'forget_devices'
+>;
 
 export type SendOptions = {
   db: RemindersDatabase;
@@ -157,12 +152,6 @@ function toKeys(r: Reminder): Key[] {
 
 function keyString(k: Key): string {
   return `${k.memberId}/${k.plantId}/${k.day}`;
-}
-
-async function call(db: RemindersDatabase, fn: Parameters<RemindersDatabase['rpc']>[0], args?: object) {
-  const { data, error } = await db.rpc(fn, args);
-  if (error) throw new Error(`${fn} failed: ${error.message}`);
-  return data;
 }
 
 function toMessage(reminder: Reminder<Plant>, to: string): PushMessage {
