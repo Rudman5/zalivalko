@@ -81,6 +81,8 @@ Hosted, use `https://<project-ref>.supabase.co` and the project's service role k
 
 Each Reminder has **Watered** and **Tomorrow** buttons that don't open the app. Their logic is in `src/notifications/reminder-actions.ts` (unit-tested); `reminder-action-task.ts` wires it to Expo. Android runs that task headless when a button is tapped with the app closed, so the app's entry is `index.ts`, which loads the task before `expo-router/entry`. Watered goes through the offline Watering queue; Tomorrow records a snooze in `reminder_snoozes`, which the Reminder plan respects. On iOS the buttons don't reach the app while it's closed (not handled in v1).
 
+When a Member records a Watering, however it was recorded, a trigger queues it in `watered_pushes` and calls the `send-watered-pushes` Edge Function, which sends a silent data push about the Plant to the other Members' devices (not the waterer's). The app dismisses that Plant's displayed Reminder (`src/notifications/watered-push.ts`, unit-tested, wired up in `reminder-action-task.ts`). pg_cron calls the function every minute while anything is still queued, so a lost call or an unreachable Expo push is retried; pushes over an hour old are dropped. It uses the same Vault secrets and `EXPO_PUSH_URL` as `send-reminders`, and its logic is in `send.ts`, tested against a fake Expo push server in `watered-pushes.test.ts`. Android may still drop a data push, and then the Reminder stays up.
+
 Push doesn't work in Expo Go. It needs a development build (`expo-dev-client`, built with EAS) with an EAS project id (`eas init`, which sets `extra.eas.projectId`) and FCM V1 credentials uploaded with `eas credentials`.
 
 ## Species list (Pl@ntNet)
