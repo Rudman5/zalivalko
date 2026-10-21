@@ -1,4 +1,4 @@
-// What the Watered and Tomorrow buttons on a per-Plant Reminder do. Knows nothing of Expo or
+// What the Watered and Tomorrow buttons on a per-Plant Reminder, and Watered all on a digest, do. Knows nothing of Expo or
 // React Native: the app hands it the device (see reminder-action-task.ts), so it is the same
 // whether the app was closed, in the background or open when the button was tapped.
 
@@ -8,13 +8,16 @@ import { localDayAndTime } from '../watering-rules/index.ts';
 export const REMINDER_CATEGORY = 'reminder';
 export const WATERED_ACTION = 'watered';
 export const TOMORROW_ACTION = 'tomorrow';
+/** The notification category of a digest, as sent by send-reminders, and its one button. */
+export const DIGEST_CATEGORY = 'digest';
+export const WATERED_ALL_ACTION = 'watered-all';
 
 /** A tap on a notification button. */
 export type ReminderActionResponse = {
   actionIdentifier: string;
   /** The displayed notification, for dismissing it. */
   notificationId: string;
-  /** The notification's data, e.g. `{ type: 'reminder', plantId }`. */
+  /** The notification's data: `{ type: 'reminder', plantId }` or `{ type: 'digest', plantIds, day }`. */
   data: unknown;
 };
 
@@ -40,25 +43,22 @@ export type ReminderActionOutcome = 'watered' | 'snoozed' | 'ignored';
  * Watered: records a Watering by the signed-in Member through the offline queue, so it's sent
  * later if there's no connection. Tomorrow: snoozes this Member's Reminder for the Plant through
  * today on their clock, so it next comes at their Reminder time tomorrow. Either way the
- * Reminder is dismissed. Anything else (a tap on the Reminder itself) is left alone.
+ * Reminder is dismissed. Watered all on a digest records a Watering of each Plant it lists, the
+ * same way. Anything else (a tap on the Reminder itself) is left alone.
  */
 export async function handleReminderAction(
   response: ReminderActionResponse,
   device: ReminderActionDevice,
 ): Promise<ReminderActionOutcome> {
+  if (response.actionIdentifier === WATERED_ALL_ACTION) {
+    const plantIds = digestPlantIds(response.data);
+    return plantIds ? water(plantIds, response.notificationId, device) : 'ignored';
+  }
+
   const plantId = reminderPlantId(response.data);
   if (!plantId) return 'ignored';
 
-  if (response.actionIdentifier === WATERED_ACTION) {
-    const memberId = await device.signedInMember();
-    // Signed out: nothing can be recorded, so leave the Reminder up to open the app from.
-    if (!memberId) return 'ignored';
-    await device.queueWatering(plantId, memberId);
-    await quietly(device.dismiss(response.notificationId));
-    // Offline: the queue keeps it and sends it when the app is next opened.
-    await quietly(device.sendQueuedWaterings());
-    return 'watered';
-  }
+  if (response.actionIdentifier === WATERED_ACTION) return water([plantId], response.notificationId, device);
 
   if (response.actionIdentifier === TOMORROW_ACTION) {
     await quietly(device.dismiss(response.notificationId));
@@ -69,6 +69,42 @@ export async function handleReminderAction(
   }
 
   return 'ignored';
+}
+
+/** Where tapping a Reminder itself takes the Member. */
+export type ReminderTapDestination = { to: 'plant'; plantId: string } | { to: 'agenda' };
+
+/** A per-Plant Reminder opens its Plant; a digest opens the Agenda; anything else, nothing. */
+export function reminderTapDestination(data: unknown): ReminderTapDestination | null {
+  const plantId = reminderPlantId(data);
+  if (plantId) return { to: 'plant', plantId };
+  if (typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'digest') {
+    return { to: 'agenda' };
+  }
+  return null;
+}
+
+/** Queues a Watering of each Plant by the signed-in Member, dismisses the notification, sends. */
+async function water(
+  plantIds: readonly string[],
+  notificationId: string,
+  device: ReminderActionDevice,
+): Promise<ReminderActionOutcome> {
+  const memberId = await device.signedInMember();
+  // Signed out: nothing can be recorded, so leave the Reminder up to open the app from.
+  if (!memberId) return 'ignored';
+  for (const plantId of plantIds) await device.queueWatering(plantId, memberId);
+  await quietly(device.dismiss(notificationId));
+  // Offline: the queue keeps them and sends them when the app is next opened.
+  await quietly(device.sendQueuedWaterings());
+  return 'watered';
+}
+
+function digestPlantIds(data: unknown): string[] | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const { type, plantIds } = data as { type?: unknown; plantIds?: unknown };
+  if (type !== 'digest' || !Array.isArray(plantIds) || plantIds.length === 0) return null;
+  return plantIds.every((id) => typeof id === 'string') ? plantIds : null;
 }
 
 function reminderPlantId(data: unknown): string | null {

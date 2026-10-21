@@ -28,9 +28,13 @@ export {
 export {
   localDayAndTime,
   reminderPlan,
+  type DigestReminder,
+  type DuePlant,
+  type PlantReminder,
   type Reminder,
   type ReminderMember,
   type ReminderPlant,
+  type ReminderStyle,
 } from './reminders.ts';
 export {
   careSuggestion,

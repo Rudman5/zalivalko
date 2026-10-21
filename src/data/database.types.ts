@@ -73,14 +73,14 @@ isOneToOne: false
                   ]
                 },"members": {
                   Row: {
-                    "email": string,"household_id": string,"joined_at": string,"reminder_time": string,"reminders_paused": boolean,"time_zone": string,"user_id": string
+                    "email": string,"household_id": string,"joined_at": string,"reminder_style": string,"reminder_time": string,"reminders_paused": boolean,"time_zone": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "email": string,"household_id": string,"joined_at"?: string,"reminder_time"?: string,"reminders_paused"?: boolean,"time_zone"?: string,"user_id": string
+                    "email": string,"household_id": string,"joined_at"?: string,"reminder_style"?: string,"reminder_time"?: string,"reminders_paused"?: boolean,"time_zone"?: string,"user_id": string
                   }
                   Update: {
-                    "email"?: string,"household_id"?: string,"joined_at"?: string,"reminder_time"?: string,"reminders_paused"?: boolean,"time_zone"?: string,"user_id"?: string
+                    "email"?: string,"household_id"?: string,"joined_at"?: string,"reminder_style"?: string,"reminder_time"?: string,"reminders_paused"?: boolean,"time_zone"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -419,6 +419,9 @@ isOneToOne: false
                            },
 "set_reminder_settings":
 { Args: { "reminder_time"?: string,"time_zone"?: string }; Returns: undefined
+                           },
+"set_reminder_style":
+{ Args: { "reminder_style": string }; Returns: undefined
                            },
 "set_reminders_paused":
 { Args: { "paused": boolean }; Returns: undefined

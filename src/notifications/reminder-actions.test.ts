@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   handleReminderAction,
+  reminderTapDestination,
   TOMORROW_ACTION,
   WATERED_ACTION,
+  WATERED_ALL_ACTION,
   type ReminderActionDevice,
   type ReminderActionResponse,
 } from './reminder-actions.ts';
@@ -89,6 +91,55 @@ describe('Tomorrow on a Reminder', () => {
   });
 });
 
+describe('Watered all on a digest', () => {
+  const digest = { type: 'digest', plantIds: ['monstera', 'fern', 'basil'], day: '2026-10-27' };
+
+  it('queues a Watering of every Plant listed, dismisses the digest, then sends the queue', async () => {
+    const { fake, did } = device();
+
+    expect(await handleReminderAction(tap(WATERED_ALL_ACTION, digest), fake)).toBe('watered');
+
+    expect(did).toEqual([
+      'queued monstera for ana',
+      'queued fern for ana',
+      'queued basil for ana',
+      'dismissed n1',
+      'sent queue',
+    ]);
+  });
+
+  it('keeps the Waterings queued for later when offline', async () => {
+    const { fake, did } = device({
+      sendQueuedWaterings: async () => {
+        throw new Error('Network request failed');
+      },
+    });
+
+    expect(await handleReminderAction(tap(WATERED_ALL_ACTION, digest), fake)).toBe('watered');
+
+    expect(did).toEqual(['queued monstera for ana', 'queued fern for ana', 'queued basil for ana', 'dismissed n1']);
+  });
+
+  it('records nothing and leaves the digest up when nobody is signed in', async () => {
+    const { fake, did } = device({ signedInMember: async () => null });
+
+    expect(await handleReminderAction(tap(WATERED_ALL_ACTION, digest), fake)).toBe('ignored');
+
+    expect(did).toEqual([]);
+  });
+
+  it('ignores a digest without Plants', async () => {
+    const { fake, did } = device();
+
+    expect(await handleReminderAction(tap(WATERED_ALL_ACTION, { type: 'digest' }), fake)).toBe('ignored');
+    expect(await handleReminderAction(tap(WATERED_ALL_ACTION, { type: 'digest', plantIds: [1] }), fake)).toBe(
+      'ignored',
+    );
+
+    expect(did).toEqual([]);
+  });
+});
+
 describe('other notification responses', () => {
   it('ignores a tap on the Reminder itself, which opens the Plant instead', async () => {
     const { fake, did } = device();
@@ -105,5 +156,22 @@ describe('other notification responses', () => {
     expect(await handleReminderAction(tap(WATERED_ACTION, null), fake)).toBe('ignored');
 
     expect(did).toEqual([]);
+  });
+});
+
+describe('tapping a Reminder itself', () => {
+  it('opens the Plant of a per-Plant Reminder', () => {
+    expect(reminderTapDestination({ type: 'reminder', plantId: 'fern' })).toEqual({ to: 'plant', plantId: 'fern' });
+  });
+
+  it('opens the Agenda for a digest', () => {
+    expect(reminderTapDestination({ type: 'digest', plantIds: ['fern', 'basil'], day: '2026-10-27' })).toEqual({
+      to: 'agenda',
+    });
+  });
+
+  it('opens nothing for another notification', () => {
+    expect(reminderTapDestination({ type: 'watered', plantId: 'fern' })).toBeNull();
+    expect(reminderTapDestination(null)).toBeNull();
   });
 });

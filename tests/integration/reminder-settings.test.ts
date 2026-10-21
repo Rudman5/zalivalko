@@ -3,13 +3,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createHousehold, joinHousehold } from '../../src/data/households.ts';
 import {
   getMyReminderSettings,
+  getMyReminderStyle,
   listMyDevices,
   registerDevice,
   ReminderError,
   setMyReminderSettings,
+  setMyReminderStyle,
   unregisterDevice,
 } from '../../src/data/reminders.ts';
-import { resetData, signInAsNewPerson } from './helpers.ts';
+import { admin, resetData, signInAsNewPerson } from './helpers.ts';
 
 beforeEach(resetData);
 
@@ -42,6 +44,46 @@ describe('Reminder time', () => {
     await expect(setMyReminderSettings(bor.client, { timeZone: 'Mars/Olympus' })).rejects.toEqual(
       new ReminderError('time_zone_invalid'),
     );
+  });
+});
+
+describe('Reminder style', () => {
+  it('is one Reminder per due Plant for a new Member', async () => {
+    const { bor } = await flatWithTwoMembers();
+    expect(await getMyReminderStyle(bor.client)).toBe('plant');
+  });
+
+  it('can be switched to the digest and back by the Member, without touching anyone else’s', async () => {
+    const { ana, bor } = await flatWithTwoMembers();
+
+    await setMyReminderStyle(bor.client, 'digest');
+    expect(await getMyReminderStyle(bor.client)).toBe('digest');
+    expect(await getMyReminderStyle(ana.client)).toBe('plant');
+
+    await setMyReminderStyle(bor.client, 'plant');
+    expect(await getMyReminderStyle(bor.client)).toBe('plant');
+  });
+
+  it('cannot be changed for another Member by writing the table directly', async () => {
+    const { ana, bor } = await flatWithTwoMembers();
+
+    await ana.client.from('members').update({ reminder_style: 'digest' }).eq('user_id', bor.id);
+
+    expect(await getMyReminderStyle(bor.client)).toBe('plant');
+  });
+
+  it('refuses a style that does not exist', async () => {
+    const { bor } = await flatWithTwoMembers();
+    await expect(setMyReminderStyle(bor.client, 'weekly' as 'digest')).rejects.toEqual(
+      new ReminderError('reminder_style_invalid'),
+    );
+    const { data } = await admin.from('members').select('reminder_style').eq('user_id', bor.id).single();
+    expect(data?.reminder_style).toBe('plant');
+  });
+
+  it('is refused for a person who is not in a Household', async () => {
+    const loner = await signInAsNewPerson();
+    await expect(setMyReminderStyle(loner.client, 'digest')).rejects.toEqual(new ReminderError('not_in_household'));
   });
 });
 
