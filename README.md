@@ -4,7 +4,7 @@ A mobile app that reminds a Household when each of its houseplants needs waterin
 
 ## Requirements
 
-Node 24, pnpm 9, Docker Desktop (running). On the phone: Expo Go (later tickets need a development build).
+Node 24, pnpm 9, Docker Desktop (running). On the phone: a development build of Zalivalko (push and Reminder buttons don't work in Expo Go), or the installed preview build to try it against the hosted project. See "Install on Android".
 
 ```sh
 pnpm install
@@ -22,10 +22,14 @@ pnpm install
 | Typecheck | `pnpm typecheck` |
 | All tests (starts Supabase if needed) | `pnpm test` |
 | Watering rules unit tests only / watch | `pnpm test:unit` / `pnpm test:watch` |
+| Guided setup of hosted Supabase, Expo, Firebase and the APK | `pnpm install:android` |
+| Deploy migrations, auth settings and Edge Functions to the linked project | `pnpm deploy:supabase` |
+| Build the Android install file (APK, hosted Supabase) | `pnpm build:android` |
+| Build the development build (APK, loads JS from Metro) | `pnpm build:android:dev` |
 
 ### Running the app on Android
 
-`pnpm dev`, then scan the QR code with Expo Go. The phone must be on the same Wi-Fi as this computer. `pnpm env:local` writes `.env.local` with the computer's LAN address, because `127.0.0.1` on the phone is the phone itself. For an Android emulator, run `SUPABASE_HOST=10.0.2.2 pnpm env:local` and restart Metro with `pnpm start --clear`.
+`pnpm dev`, then scan the QR code with the development build installed (`pnpm build:android:dev`; `pnpm start --go` targets Expo Go instead, without push). The phone must be on the same Wi-Fi as this computer. `pnpm env:local` writes `.env.local` with the computer's LAN address, because `127.0.0.1` on the phone is the phone itself. For an Android emulator, run `SUPABASE_HOST=10.0.2.2 pnpm env:local` and restart Metro with `pnpm start --clear`.
 
 ### Reading sign-in codes
 
@@ -81,7 +85,7 @@ Hosted, use `https://<project-ref>.supabase.co` and the project's service role k
 
 Each Reminder has **Watered** and **Tomorrow** buttons that don't open the app. Their logic is in `src/notifications/reminder-actions.ts` (unit-tested); `reminder-action-task.ts` wires it to Expo. Android runs that task headless when a button is tapped with the app closed, so the app's entry is `index.ts`, which loads the task before `expo-router/entry`. Watered goes through the offline Watering queue; Tomorrow records a snooze in `reminder_snoozes`, which the Reminder plan respects. On iOS the buttons don't reach the app while it's closed (not handled in v1).
 
-Push doesn't work in Expo Go. It needs a development build (`expo-dev-client`, built with EAS) with an EAS project id (`eas init`, which sets `extra.eas.projectId`) and FCM V1 credentials uploaded with `eas credentials`.
+Push doesn't work in Expo Go. It needs a development build (`expo-dev-client`, built with EAS) with an EAS project id (`eas init`, which sets `extra.eas.projectId`) and FCM V1 credentials uploaded with `eas credentials`. `pnpm install:android` sets all of that up (see "Install on Android").
 
 ## Species list (Pl@ntNet)
 
@@ -138,3 +142,39 @@ pnpm exec supabase functions deploy care-suggestion --use-api
 ```
 
 `PERENUAL_API_URL` and `WIKIPEDIA_API_URL` point the function at other addresses, such as fakes. It answers `200 {suggestion}` (null when none is available), `400 {error: 'species_invalid'}`, `401` when not signed in, `502 {error: 'lookup_failed'}` when a service failed and nothing was found, and `503 {error: 'not_configured'}` without `PERENUAL_API_KEY`.
+
+## Install on Android
+
+Household Members install Zalivalko from an APK file built by EAS in the cloud (free plan: 15 Android builds a month), which talks to the hosted Supabase project. No Android SDK is needed. ADR 0001 and 0002 explain why.
+
+Run the wizard once. It walks through every step that needs your accounts, in order, opening each page and running each command:
+
+```sh
+pnpm install:android
+```
+
+1. Create the hosted Supabase project, `supabase link` it, and deploy with `pnpm deploy:supabase` (migrations, auth settings with the sign-in code email, all Edge Functions).
+2. Custom SMTP, so sign-in codes reach Members outside your Supabase organization.
+3. `PLANTNET_API_KEY` and `PERENUAL_API_KEY` as function secrets.
+4. The `functions_base_url` and `service_role_key` Vault secrets for the Reminder cron, then `refresh-species` once.
+5. Expo account, `eas login`, `eas init` (commit the `extra.eas.projectId` it adds to `app.json`).
+6. `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as EAS environment variables (`preview` and `development`).
+7. A Firebase project with the Android app `com.zalivalko.app`: `google-services.json` as the EAS file secret `GOOGLE_SERVICES_JSON`, and an FCM V1 service account key uploaded with `eas credentials`.
+8. `pnpm build:android`, then open the build's link on each device and install it (allow "Install unknown apps" once).
+
+Public values are remembered in `.env.android.local` (not committed, and not read by Expo); secret keys go straight to Supabase or EAS. `app.config.ts` adds `google-services.json` at build time and stops an EAS build that is missing the Supabase variables, or a preview build not pointing at `https://`. `eas.json` has the `development` (dev client) and `preview` (install file) profiles, both APKs.
+
+Rebuild only after native changes (`app.json`, plugins, native packages). After a migration or Edge Function change, run `pnpm deploy:supabase` again.
+
+### Manual walkthrough
+
+On the Android tablet (landscape and portrait) and a phone, with the preview build:
+
+- [ ] Sign in with an email code
+- [ ] Create a Household on one device; join it with the invite code on the other
+- [ ] Add Rooms; add Plants with a photo; pick a Species from Identification; a Care suggestion fills the Watering intervals
+- [ ] Replace a Plant's photo (Species check)
+- [ ] Tap Watered; it appears on the other device without reloading; offline taps sync when back online
+- [ ] Set the Reminder time a few minutes ahead; the Reminder arrives
+- [ ] With the app closed, Watered and Tomorrow on a Reminder work; Mute a Plant and pause Reminders
+- [ ] Layouts look right on the tablet in both orientations and on the phone
