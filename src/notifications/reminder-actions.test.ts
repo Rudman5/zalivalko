@@ -69,13 +69,22 @@ describe('Tomorrow on a Reminder', () => {
     expect(did).toEqual(['dismissed n1', 'snoozed fern through 2026-10-27']);
   });
 
-  it('reads today on the device’s clock, not UTC', async () => {
+  it('reads today on the device’s clock, not UTC, for a Reminder that doesn’t say its day', async () => {
     // 00:30 on 28 October in Ljubljana.
     const { fake, did } = device({ now: () => new Date('2026-10-27T23:30:00Z') });
 
     await handleReminderAction(tap(TOMORROW_ACTION), fake);
 
     expect(did).toContain('snoozed fern through 2026-10-28');
+  });
+
+  it('snoozes through the Reminder’s own day when tapped after midnight', async () => {
+    // Sent on 27 October; tapped at 00:30 on 28 October in Ljubljana.
+    const { fake, did } = device({ now: () => new Date('2026-10-27T23:30:00Z') });
+
+    await handleReminderAction(tap(TOMORROW_ACTION, { type: 'reminder', plantId: 'fern', day: '2026-10-27' }), fake);
+
+    expect(did).toContain('snoozed fern through 2026-10-27');
   });
 
   it('still dismisses the Reminder when the snooze can’t be sent', async () => {

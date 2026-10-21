@@ -17,7 +17,7 @@ export type ReminderActionResponse = {
   actionIdentifier: string;
   /** The displayed notification, for dismissing it. */
   notificationId: string;
-  /** The notification's data: `{ type: 'reminder', plantId }` or `{ type: 'digest', plantIds, plantNames, day }`. */
+  /** The notification's data: `{ type: 'reminder', plantId, day }` or `{ type: 'digest', plantIds, plantNames, day }`. */
   data: unknown;
 };
 
@@ -42,7 +42,7 @@ export type ReminderActionOutcome = 'watered' | 'snoozed' | 'ignored';
 /**
  * Watered: records a Watering by the signed-in Member through the offline queue, so it's sent
  * later if there's no connection. Tomorrow: snoozes this Member's Reminder for the Plant through
- * today on their clock, so it next comes at their Reminder time tomorrow. Either way the
+ * the Reminder's day, so it next comes at their Reminder time the day after. Either way the
  * Reminder is dismissed. Watered all on a digest records a Watering of each Plant it lists, the
  * same way. Anything else (a tap on the Reminder itself) is left alone.
  */
@@ -62,9 +62,11 @@ export async function handleReminderAction(
 
   if (response.actionIdentifier === TOMORROW_ACTION) {
     await quietly(device.dismiss(response.notificationId));
-    // Not queued: today's Reminder was already sent, so a lost snooze changes nothing.
-    const today = localDayAndTime(device.now(), device.timeZone()).day;
-    await quietly(device.snooze(plantId, today));
+    // Through the day the Reminder was sent for, even when tapped after midnight. A Reminder
+    // from before they said their day: today on the device's clock.
+    // Not queued: that day's Reminder was already sent, so a lost snooze changes nothing.
+    const day = reminderDay(response.data) ?? localDayAndTime(device.now(), device.timeZone()).day;
+    await quietly(device.snooze(plantId, day));
     return 'snoozed';
   }
 
@@ -105,6 +107,12 @@ function digestPlantIds(data: unknown): string[] | null {
   const { type, plantIds } = data as { type?: unknown; plantIds?: unknown };
   if (type !== 'digest' || !Array.isArray(plantIds) || plantIds.length === 0) return null;
   return plantIds.every((id) => typeof id === 'string') ? plantIds : null;
+}
+
+/** The Member's day a per-Plant Reminder was sent for (`YYYY-MM-DD`), if it says. */
+function reminderDay(data: unknown): string | null {
+  const { day } = data as { day?: unknown };
+  return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
 }
 
 function reminderPlantId(data: unknown): string | null {

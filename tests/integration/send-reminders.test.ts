@@ -116,7 +116,7 @@ describe('the send-reminders job', () => {
       expect(message).toMatchObject({
         title: 'Water Fern',
         body: 'Living room · due today',
-        data: { type: 'reminder', plantId: fern.id },
+        data: { type: 'reminder', plantId: fern.id, day: '2026-10-13' },
         categoryId: 'reminder',
         channelId: 'reminders',
       });

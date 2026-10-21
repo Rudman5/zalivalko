@@ -50,11 +50,12 @@ export type SendOptions = {
 
 /**
  * What a pushed Reminder carries for the app: the Plant of a per-Plant Reminder, or the Plants
- * listed in a digest (with their names, and its day), so a Watering elsewhere can find and clear
- * it, or show the digest again without that Plant.
+ * listed in a digest (with their names), so a Watering elsewhere can find and clear it, or show
+ * the digest again without that Plant; and the Member's day it was sent for, which Tomorrow
+ * snoozes through.
  */
 export type ReminderData =
-  | { type: 'reminder'; plantId: string }
+  | { type: 'reminder'; plantId: string; day: string }
   | { type: 'digest'; plantIds: string[]; plantNames: string[]; day: string };
 
 /** A Reminder as pushed to a device. */
@@ -192,7 +193,7 @@ function toMessage(reminder: Reminder<Plant>, to: string): PushMessage {
     to,
     title: strings.reminders.title(reminder.plant.name),
     body: strings.reminders.body(reminder.plant.roomName, reminder.status),
-    data: { type: 'reminder', plantId: reminder.plant.id },
+    data: { type: 'reminder', plantId: reminder.plant.id, day: reminder.day },
     channelId: CHANNEL_ID,
     categoryId: CATEGORY_ID,
     priority: 'high',
