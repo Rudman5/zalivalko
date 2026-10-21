@@ -58,6 +58,10 @@ _Avoid_: Deadline, next watering
 A recorded act of a Member watering a Plant at a particular time.
 _Avoid_: Check-off, log entry, completion
 
+**Agenda**:
+The main screen: the Household's Plants grouped by when they are due (Overdue, Today, Tomorrow, This week, Later, Watered today).
+_Avoid_: Dashboard, home, Needs water
+
 **Reminder**:
 A notification telling a Member that a Plant is due for Watering. Every Member gets Reminders unless they have muted that Plant or paused all Reminders.
 _Avoid_: Alert, alarm, task
