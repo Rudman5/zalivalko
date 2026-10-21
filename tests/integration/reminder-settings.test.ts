@@ -11,7 +11,7 @@ import {
   setMyReminderStyle,
   unregisterDevice,
 } from '../../src/data/reminders.ts';
-import { admin, resetData, signInAsNewPerson } from './helpers.ts';
+import { resetData, signInAsNewPerson } from './helpers.ts';
 
 beforeEach(resetData);
 
@@ -77,8 +77,7 @@ describe('Reminder style', () => {
     await expect(setMyReminderStyle(bor.client, 'weekly' as 'digest')).rejects.toEqual(
       new ReminderError('reminder_style_invalid'),
     );
-    const { data } = await admin.from('members').select('reminder_style').eq('user_id', bor.id).single();
-    expect(data?.reminder_style).toBe('plant');
+    expect(await getMyReminderStyle(bor.client)).toBe('plant');
   });
 
   it('is refused for a person who is not in a Household', async () => {
