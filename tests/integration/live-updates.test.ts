@@ -50,8 +50,7 @@ async function flatWithAMonstera() {
     roomId: living.id,
     name: 'Big monstera',
     description: '',
-    summerIntervalDays: 7,
-    winterIntervalDays: 14,
+    intervals: { summer: 7, winter: 14 },
     lastWateredAt: '2026-10-10T12:00:00.000Z',
   });
   return { ana, bor, flat, living, monstera };
@@ -81,8 +80,7 @@ describe('another Member’s screen', () => {
       roomId: living.id,
       name: 'Fern',
       description: '',
-      summerIntervalDays: 3,
-      winterIntervalDays: 6,
+      intervals: { summer: 3, winter: 6 },
       lastWateredAt: '2026-10-10T12:00:00.000Z',
     });
     await until(() => borHeard.some((c) => c.table === 'plants' && c.event === 'INSERT'));
@@ -90,8 +88,7 @@ describe('another Member’s screen', () => {
       roomId: living.id,
       name: 'Huge monstera',
       description: '',
-      summerIntervalDays: 7,
-      winterIntervalDays: 14,
+      intervals: { summer: 7, winter: 14 },
     });
     await until(() => borHeard.some((c) => c.table === 'plants' && c.event === 'UPDATE'));
 

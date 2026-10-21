@@ -190,8 +190,7 @@ describe('the last Member leaving', () => {
       roomId: balcony.id,
       name: 'Basil',
       description: '',
-      summerIntervalDays: 3,
-      winterIntervalDays: 6,
+      intervals: { summer: 3, winter: 6 },
       lastWateredAt: new Date().toISOString(),
     });
     const photo = await seedPhoto(flat.id);

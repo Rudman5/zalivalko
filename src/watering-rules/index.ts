@@ -14,6 +14,7 @@ export {
   daysBetween,
   dueDate,
   dueStatus,
+  intervalInForce,
   type DueStatus,
   type WateringIntervals,
 } from './due.ts';
@@ -26,6 +27,7 @@ export {
   type AgendaPlant,
 } from './agenda.ts';
 export {
+  localDay,
   localDayAndTime,
   reminderPlan,
   type DigestReminder,

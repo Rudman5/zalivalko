@@ -27,8 +27,7 @@ async function flatWithTwoMembers() {
 const monstera = {
   name: 'Big monstera',
   description: 'Likes a misting.',
-  summerIntervalDays: 7,
-  winterIntervalDays: 14,
+  intervals: { summer: 7, winter: 14 },
 };
 
 describe('adding a Plant', () => {
@@ -63,8 +62,8 @@ describe('adding a Plant', () => {
   it.each([
     ['a blank Name', { name: '   ' }, 'plant_name_invalid'],
     ['an overlong Name', { name: 'x'.repeat(61) }, 'plant_name_invalid'],
-    ['a zero-day summer Watering interval', { summerIntervalDays: 0 }, 'watering_interval_invalid'],
-    ['a winter Watering interval over a year', { winterIntervalDays: 366 }, 'watering_interval_invalid'],
+    ['a zero-day summer Watering interval', { intervals: { summer: 0, winter: 14 } }, 'watering_interval_invalid'],
+    ['a winter Watering interval over a year', { intervals: { summer: 7, winter: 366 } }, 'watering_interval_invalid'],
     [
       'a last Watering in the future',
       { lastWateredAt: new Date(Date.now() + 2 * 86_400_000).toISOString() },
@@ -108,8 +107,7 @@ describe('editing a Plant', () => {
       roomId: balcony.id,
       name: 'Monstera',
       description: '',
-      summerIntervalDays: 5,
-      winterIntervalDays: 10,
+      intervals: { summer: 5, winter: 10 },
     });
 
     expect(edited).toEqual({
@@ -117,8 +115,7 @@ describe('editing a Plant', () => {
       roomId: balcony.id,
       name: 'Monstera',
       description: '',
-      summerIntervalDays: 5,
-      winterIntervalDays: 10,
+      intervals: { summer: 5, winter: 10 },
     });
     expect(await getPlant(ana.client, plant.id)).toEqual(edited);
   });

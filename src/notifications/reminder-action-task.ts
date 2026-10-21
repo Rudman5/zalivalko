@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 
 import { snoozeReminder } from '@/data/reminders';
+import { deviceTimeZone } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 import { wateringQueue } from '@/watering-queue/app';
@@ -15,7 +16,7 @@ import {
   WATERED_ALL_ACTION,
   type ReminderActionDevice,
 } from './reminder-actions';
-import { deviceTimeZone, REMINDERS_CHANNEL_ID } from './reminders';
+import { REMINDERS_CHANNEL_ID } from './reminders';
 import { dismissWateredReminders, type WateredPushDevice } from './watered-push';
 
 // Wires the Watered and Tomorrow buttons on a Reminder, and Watered all on a digest, to

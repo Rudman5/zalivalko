@@ -8,8 +8,12 @@ export type WateringIntervals = { summer: number; winter: number };
  * Watering interval in force on that day. Winter starting or ending later doesn't move it.
  */
 export function dueDate(lastWateredOn: string, intervals: WateringIntervals, winter: Winter): string {
-  const interval = isInWinter(lastWateredOn, winter) ? intervals.winter : intervals.summer;
-  return addDays(lastWateredOn, interval);
+  return addDays(lastWateredOn, intervalInForce(lastWateredOn, intervals, winter));
+}
+
+/** The Watering interval in force on a calendar day (`YYYY-MM-DD`): winter's in Winter, else summer's. */
+export function intervalInForce(day: string, intervals: WateringIntervals, winter: Winter): number {
+  return isInWinter(day, winter) ? intervals.winter : intervals.summer;
 }
 
 /** Where a Plant stands on a given day relative to its Due date. */

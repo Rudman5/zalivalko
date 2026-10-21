@@ -23,8 +23,7 @@ async function flatWithAMonstera() {
     roomId: living.id,
     name: 'Big monstera',
     description: '',
-    summerIntervalDays: 7,
-    winterIntervalDays: 14,
+    intervals: { summer: 7, winter: 14 },
     lastWateredAt: firstWateredAt,
   });
   return { ana, bor, monstera };
@@ -32,7 +31,7 @@ async function flatWithAMonstera() {
 
 function dueDateOf(plant: Plant): string {
   const day = plant.lastWatering!.wateredAt.slice(0, 10);
-  return dueDate(day, { summer: plant.summerIntervalDays, winter: plant.winterIntervalDays }, DEFAULT_WINTER);
+  return dueDate(day, plant.intervals, DEFAULT_WINTER);
 }
 
 describe('watering a Plant', () => {

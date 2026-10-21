@@ -46,12 +46,13 @@ src/components/       shared UI
 src/lib/supabase.ts   the app's Supabase client
 src/data/             data access layer: typed queries and mutations, shared with the integration tests
 src/watering-rules/   pure Watering rules, shared with Edge Functions (*.test.ts beside them)
+src/notifications/    notification handling; payloads.ts (pure) is what pushes carry, shared with Edge Functions
 src/watering-queue/   offline Watering queue: queue.ts is plain TypeScript (unit-tested), app.ts the app's instance
 supabase/             local Supabase config, migrations, email templates, Edge Functions
 tests/integration/    tests against local Supabase, signed in as Members
 ```
 
-`src/watering-rules/` must stay pure so Supabase Edge Functions (Deno) can import it: relative imports with explicit `.ts` extensions, no packages, no I/O.
+`src/watering-rules/` and `src/notifications/payloads.ts` must stay pure so Supabase Edge Functions (Deno) can import them: relative imports with explicit `.ts` extensions, no packages, no I/O. The app reads calendar days with the Watering rules' `localDay` in the device's time zone (`dayHere` in `src/lib/days.ts`), as the Reminder plan does.
 
 ## Tests
 

@@ -23,8 +23,7 @@ async function flatWithTwoMembers() {
 const fern = {
   name: 'Fern',
   description: '',
-  summerIntervalDays: 4,
-  winterIntervalDays: 8,
+  intervals: { summer: 4, winter: 8 },
   lastWateredAt: '2026-10-18T09:30:00.000Z',
 };
 

@@ -97,7 +97,7 @@ export function reminderPlan<P extends ReminderPlant>(input: {
     const duePlants: DuePlant<P>[] = [];
     for (const plant of input.plants) {
       if (skipped.has(plant.id)) continue;
-      const lastWateredOn = localDayAndTime(new Date(plant.lastWateredAt), member.timeZone).day;
+      const lastWateredOn = localDay(new Date(plant.lastWateredAt), member.timeZone);
       const due = dueDate(lastWateredOn, plant.intervals, input.winter);
       const status = dueStatus(due, day);
       if (status.kind === 'upcoming') continue;
@@ -110,6 +110,11 @@ export function reminderPlan<P extends ReminderPlant>(input: {
     }
   }
   return reminders;
+}
+
+/** The calendar day (`YYYY-MM-DD`) an instant falls on in an IANA time zone. */
+export function localDay(instant: Date, timeZone: string): string {
+  return localDayAndTime(instant, timeZone).day;
 }
 
 /**

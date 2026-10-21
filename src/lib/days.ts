@@ -1,15 +1,22 @@
-// Calendar days (`YYYY-MM-DD`) in the device's time zone, which is the Member's.
+// Calendar days (`YYYY-MM-DD`) in the device's time zone, which is the Member's. Which day an
+// instant falls on is the Watering rules' localDay, as for the Reminder plan.
+import * as Localization from 'expo-localization';
 
-/** The calendar day an instant falls on, here. */
-export function localDay(instant: Date): string {
-  const y = instant.getFullYear();
-  const m = String(instant.getMonth() + 1).padStart(2, '0');
-  const d = String(instant.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+import { localDay } from '@/watering-rules';
+
+/** The device's IANA time zone, e.g. `Europe/Ljubljana`. */
+export function deviceTimeZone(): string {
+  return Localization.getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
 }
 
+/** The calendar day an instant (an ISO string or Date) falls on, here. */
+export function dayHere(instant: string | Date): string {
+  return localDay(new Date(instant), deviceTimeZone());
+}
+
+/** Today, here. */
 export function today(): string {
-  return localDay(new Date());
+  return dayHere(new Date());
 }
 
 /**

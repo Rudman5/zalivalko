@@ -89,8 +89,7 @@ async function flatWithAFernDue() {
       roomId: living.id,
       name,
       description: '',
-      summerIntervalDays: intervalDays,
-      winterIntervalDays: intervalDays * 2,
+      intervals: { summer: intervalDays, winter: intervalDays * 2 },
       lastWateredAt: '2026-10-10T10:00:00Z',
     });
   const fern = await plant('Fern', 3);
@@ -290,8 +289,7 @@ describe('the send-reminders job for a Member who chose the digest', () => {
       roomId: living.id,
       name: 'Basil',
       description: '',
-      summerIntervalDays: 3,
-      winterIntervalDays: 6,
+      intervals: { summer: 3, winter: 6 },
       lastWateredAt: '2026-10-10T10:00:00Z',
     });
     await registerDevice(flat.ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
@@ -358,8 +356,7 @@ describe('the send-reminders job for a Member who chose the digest', () => {
       roomId: living.id,
       name: 'Cactus too',
       description: '',
-      summerIntervalDays: 1,
-      winterIntervalDays: 1,
+      intervals: { summer: 1, winter: 1 },
       lastWateredAt: '2026-10-10T10:00:00Z',
     });
 

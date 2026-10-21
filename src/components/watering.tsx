@@ -5,7 +5,7 @@ import { useSession } from '@/auth/session';
 import { useColors } from '@/components/ui';
 import type { Member } from '@/data/households';
 import { undoWatering, WateringError, type Watering } from '@/data/waterings';
-import { localDay, today } from '@/lib/days';
+import { dayHere, today } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 import { wateringQueue } from '@/watering-queue/app';
@@ -91,7 +91,7 @@ export function wateredByName(members: Member[], memberId: string | null): strin
 
 /** "today", "yesterday", "3 days ago". */
 export function wateredAgo(watering: Watering): string {
-  return t.ago(daysBetween(localDay(new Date(watering.wateredAt)), today()));
+  return t.ago(daysBetween(dayHere(watering.wateredAt), today()));
 }
 
 /** "Watered by Ana, 2 days ago". */

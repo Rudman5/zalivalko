@@ -22,8 +22,7 @@ async function flatWithAPlant() {
     roomId: living.id,
     name: 'Monstera',
     description: '',
-    summerIntervalDays: 7,
-    winterIntervalDays: 14,
+    intervals: { summer: 7, winter: 14 },
     lastWateredAt: new Date().toISOString(),
   });
   return { ana, bor, flat, plant };

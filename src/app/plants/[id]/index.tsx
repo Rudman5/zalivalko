@@ -15,7 +15,7 @@ import { deletePlant, getPlant, PlantError, type Plant } from '@/data/plants';
 import { listRooms } from '@/data/rooms';
 import { listWaterings, type Watering } from '@/data/waterings';
 import { useMyHousehold } from '@/households/my-household';
-import { formatDay, localDay, today } from '@/lib/days';
+import { dayHere, formatDay, today } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 import { withPending, withPendingHistory } from '@/watering-queue/pending';
@@ -111,13 +111,13 @@ export default function PlantScreen() {
   const { lastWatering, previousWatering } = plant;
   // The latest Watering can be undone unless it's the only one.
   const undoable = lastWatering !== null && previousWatering !== null;
-  const wateredToday = undoable && localDay(new Date(lastWatering.wateredAt)) === today();
+  const wateredToday = undoable && dayHere(lastWatering.wateredAt) === today();
   const busy = busyPlantId === plant.id;
-  const lastWateredOn = plant.lastWatering ? localDay(new Date(plant.lastWatering.wateredAt)) : null;
+  const lastWateredOn = plant.lastWatering ? dayHere(plant.lastWatering.wateredAt) : null;
   const due = lastWateredOn
     ? dueDate(
         lastWateredOn,
-        { summer: plant.summerIntervalDays, winter: plant.winterIntervalDays },
+        plant.intervals,
         household?.winter ?? DEFAULT_WINTER,
       )
     : null;
@@ -172,7 +172,7 @@ export default function PlantScreen() {
             </>
           ) : null}
           <Heading>{t.interval}</Heading>
-          <Body>{t.intervals(plant.summerIntervalDays, plant.winterIntervalDays)}</Body>
+          <Body>{t.intervals(plant.intervals.summer, plant.intervals.winter)}</Body>
         </Card>
         {wateredToday ? (
           <Button
@@ -196,7 +196,7 @@ export default function PlantScreen() {
                   <View style={styles.historyText}>
                     <Body>{who}</Body>
                     <Body muted>
-                      {when} · {formatDay(localDay(new Date(watering.wateredAt)))}
+                      {when} · {formatDay(dayHere(watering.wateredAt))}
                     </Body>
                     {notSent.has(watering.id) ? <Body muted>{strings.watering.notSentYet}</Body> : null}
                   </View>

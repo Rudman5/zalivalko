@@ -83,7 +83,7 @@ describe('deleting a Room', () => {
   it('refuses while the Room still has Plants, saying how many', async () => {
     const { ana, bor } = await flatWithTwoMembers();
     const balcony = await createRoom(ana.client, 'Balcony');
-    const herb = { roomId: balcony.id, description: '', summerIntervalDays: 3, winterIntervalDays: 6 };
+    const herb = { roomId: balcony.id, description: '', intervals: { summer: 3, winter: 6 } };
     const lastWateredAt = new Date().toISOString();
     await createPlant(ana.client, { ...herb, name: 'Basil', lastWateredAt });
     await createPlant(bor.client, { ...herb, name: 'Rosemary', lastWateredAt });

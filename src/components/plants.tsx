@@ -171,8 +171,8 @@ export function PlantForm({
   const setSpecies = onChangeSpecies ?? setOwnSpecies;
   const [speciesQuery, setSpeciesQuery] = useState('');
   const [description, setDescription] = useState(initial.description ?? '');
-  const [summer, setSummer] = useState(initial.summerIntervalDays?.toString() ?? DEFAULT_SUMMER);
-  const [winter, setWinter] = useState(initial.winterIntervalDays?.toString() ?? DEFAULT_WINTER);
+  const [summer, setSummer] = useState(initial.intervals?.summer.toString() ?? DEFAULT_SUMMER);
+  const [winter, setWinter] = useState(initial.intervals?.winter.toString() ?? DEFAULT_WINTER);
   const [daysAgo, setDaysAgo] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -180,7 +180,7 @@ export function PlantForm({
     species,
     initialSpecies: initial.species ?? null,
     initialDescription: { text: initial.description ?? '', sourceUrl: initial.descriptionSourceUrl ?? null },
-    adding: initial.summerIntervalDays === undefined,
+    adding: initial.intervals === undefined,
     fields: { description, summer, winter },
     setFields: ({ description: d, summer: s, winter: w }) => {
       if (d !== undefined) setDescription(d);
@@ -210,8 +210,7 @@ export function PlantForm({
           species,
           description: description.trim(),
           descriptionSourceUrl: care.descriptionSource(description),
-          summerIntervalDays: summerDays,
-          winterIntervalDays: winterDays,
+          intervals: { summer: summerDays, winter: winterDays },
         },
         daysAgo,
       );

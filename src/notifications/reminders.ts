@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import * as Localization from 'expo-localization';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -13,6 +12,7 @@ import {
   setMyReminderSettings,
   unregisterDevice,
 } from '@/data/reminders';
+import { deviceTimeZone } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 
@@ -37,11 +37,6 @@ Notifications.setNotificationHandler({
     return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
   },
 });
-
-/** The device's IANA time zone, e.g. `Europe/Ljubljana`. */
-export function deviceTimeZone(): string {
-  return Localization.getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
-}
 
 async function ensureChannel(): Promise<void> {
   // Android 13+ only shows the permission prompt once a channel exists.

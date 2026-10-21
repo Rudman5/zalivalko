@@ -13,9 +13,9 @@ import {
   type ReminderSettings,
   type ReminderStyle,
 } from '@/data/reminders';
+import { deviceTimeZone } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import {
-  deviceTimeZone,
   notificationPermission,
   turnOnReminders,
   useShouldAskForReminders,

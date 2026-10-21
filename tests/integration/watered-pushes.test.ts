@@ -65,8 +65,7 @@ async function flatWithAFern() {
     roomId: living.id,
     name: 'Fern',
     description: '',
-    summerIntervalDays: 3,
-    winterIntervalDays: 6,
+    intervals: { summer: 3, winter: 6 },
     lastWateredAt: '2026-10-10T10:00:00Z',
   });
   await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });

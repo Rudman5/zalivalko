@@ -21,7 +21,7 @@ import type { Member } from '@/data/households';
 import { listPlants, type Plant } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
 import { useMyHousehold } from '@/households/my-household';
-import { formatDay, localDay, today as todayHere } from '@/lib/days';
+import { dayHere, formatDay, today as todayHere } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { useOpenPlantFromReminder } from '@/notifications/reminders';
 import { strings } from '@/strings';
@@ -30,6 +30,7 @@ import {
   addDays,
   agenda,
   DEFAULT_WINTER,
+  intervalInForce,
   isInWinter,
   type AgendaEntry,
   type AgendaGroup,
@@ -47,17 +48,16 @@ const COLUMNS: AgendaGroup[][] = [['overdue', 'today', 'wateredToday'], ['tomorr
 type AgendaRow = AgendaPlant & { plant: Plant; roomName: string };
 
 function toAgendaRow(plant: Plant, rooms: Map<string, string>, today: string, winter: Winter): AgendaRow {
-  const intervals = { summer: plant.summerIntervalDays, winter: plant.winterIntervalDays };
   // Every Plant gets a Watering when it's added; one without is treated as due today.
   const lastWateredOn = plant.lastWatering
-    ? localDay(new Date(plant.lastWatering.wateredAt))
-    : addDays(today, -(isInWinter(today, winter) ? intervals.winter : intervals.summer));
-  const previousWateredOn = plant.previousWatering ? localDay(new Date(plant.previousWatering.wateredAt)) : null;
+    ? dayHere(plant.lastWatering.wateredAt)
+    : addDays(today, -intervalInForce(today, plant.intervals, winter));
+  const previousWateredOn = plant.previousWatering ? dayHere(plant.previousWatering.wateredAt) : null;
   return {
     name: plant.name,
     lastWateredOn,
     previousWateredOn,
-    intervals,
+    intervals: plant.intervals,
     plant,
     roomName: rooms.get(plant.roomId) ?? '',
   };

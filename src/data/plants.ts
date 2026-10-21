@@ -1,3 +1,4 @@
+import type { WateringIntervals } from '../watering-rules/index.ts';
 import type { Client } from './households.ts';
 import { toWatering, type Watering } from './waterings.ts';
 
@@ -22,8 +23,7 @@ export type Plant = {
    * wherever the description is shown; null for a description the Household wrote.
    */
   descriptionSourceUrl: string | null;
-  summerIntervalDays: number;
-  winterIntervalDays: number;
+  intervals: WateringIntervals;
   species: Species | null;
   /** The most recent Watering. Every Plant gets one when it is added. */
   lastWatering: Watering | null;
@@ -45,8 +45,7 @@ export type PlantDetails = {
   roomId: string;
   name: string;
   description: string;
-  summerIntervalDays: number;
-  winterIntervalDays: number;
+  intervals: WateringIntervals;
   /** Null for none. Left out, adding means none and editing keeps the current Species. */
   species?: Species | null;
   /**
@@ -117,8 +116,7 @@ function toPlant(row: PlantRow): Plant {
     name: row.name,
     description: row.description,
     descriptionSourceUrl: row.description_source_url,
-    summerIntervalDays: row.summer_interval_days,
-    winterIntervalDays: row.winter_interval_days,
+    intervals: { summer: row.summer_interval_days, winter: row.winter_interval_days },
     species: row.species_scientific_name
       ? { scientificName: row.species_scientific_name, commonName: row.species_common_name }
       : null,
@@ -165,8 +163,8 @@ export async function createPlant(
     room_id: details.roomId,
     name: details.name,
     description: details.description,
-    summer_interval_days: details.summerIntervalDays,
-    winter_interval_days: details.winterIntervalDays,
+    summer_interval_days: details.intervals.summer,
+    winter_interval_days: details.intervals.winter,
     last_watered_at: details.lastWateredAt,
     species_scientific_name: details.species?.scientificName,
     species_common_name: details.species?.commonName ?? undefined,
@@ -184,8 +182,8 @@ export async function updatePlant(client: Client, plantId: string, details: Plan
       room_id: details.roomId,
       name: details.name.trim(),
       description: details.description.trim(),
-      summer_interval_days: details.summerIntervalDays,
-      winter_interval_days: details.winterIntervalDays,
+      summer_interval_days: details.intervals.summer,
+      winter_interval_days: details.intervals.winter,
       ...(details.species === undefined ? {} : speciesColumns(details.species)),
       ...(details.descriptionSourceUrl === undefined ? {} : { description_source_url: details.descriptionSourceUrl }),
     })
