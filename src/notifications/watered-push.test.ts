@@ -5,11 +5,13 @@ import { dismissWateredReminders, isWateredPush, type WateredPushDevice } from '
 /** A device showing these notifications, recording which it dismissed. */
 function device(shown: { id: string; data: unknown }[]) {
   const dismissed: string[] = [];
+  const presented: unknown[] = [];
   const fake: WateredPushDevice = {
     presentedNotifications: async () => shown,
     dismiss: async (id) => void dismissed.push(id),
+    present: async (notification) => void presented.push(notification),
   };
-  return { fake, dismissed };
+  return { fake, dismissed, presented };
 }
 
 const shown = [
@@ -62,6 +64,54 @@ describe('a silent push that someone watered a Plant', () => {
     }
 
     expect(dismissed).toEqual([]);
+  });
+});
+
+describe('a silent push that someone watered a Plant listed in a displayed digest', () => {
+  const watered = { data: { type: 'watered', plantId: 'fern' } };
+
+  it('dismisses the digest when that was its last Plant', async () => {
+    const { fake, dismissed, presented } = device([
+      { id: 'digest', data: { type: 'digest', plantIds: ['fern'], plantNames: ['Fern'], day: '2026-10-21' } },
+    ]);
+
+    expect(await dismissWateredReminders(watered, fake)).toBe(1);
+
+    expect(dismissed).toEqual(['digest']);
+    expect(presented).toEqual([]);
+  });
+
+  it('replaces the digest with one listing only the Plants still to water, for Watered all', async () => {
+    const { fake, dismissed, presented } = device([
+      {
+        id: 'digest',
+        data: { type: 'digest', plantIds: ['basil', 'fern', 'monstera'], plantNames: ['Basil', 'Fern', 'Monstera'], day: '2026-10-21' },
+      },
+      { id: 'cactus-today', data: { type: 'reminder', plantId: 'cactus' } },
+    ]);
+
+    expect(await dismissWateredReminders(watered, fake)).toBe(1);
+
+    expect(dismissed).toEqual(['digest']);
+    expect(presented).toEqual([
+      {
+        title: '2 plants need water',
+        body: 'Basil, Monstera',
+        data: { type: 'digest', plantIds: ['basil', 'monstera'], plantNames: ['Basil', 'Monstera'], day: '2026-10-21' },
+        categoryIdentifier: 'digest',
+      },
+    ]);
+  });
+
+  it('leaves a digest that does not list the Plant alone', async () => {
+    const { fake, dismissed, presented } = device([
+      { id: 'digest', data: { type: 'digest', plantIds: ['basil'], plantNames: ['Basil'], day: '2026-10-21' } },
+    ]);
+
+    expect(await dismissWateredReminders(watered, fake)).toBe(0);
+
+    expect(dismissed).toEqual([]);
+    expect(presented).toEqual([]);
   });
 });
 

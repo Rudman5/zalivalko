@@ -25,7 +25,7 @@ import { isWateredPush } from './watered-push';
 // Push needs a development build (not Expo Go) with FCM credentials; see README.
 
 /** The Android channel the send-reminders job posts to. */
-const CHANNEL_ID = 'reminders';
+export const REMINDERS_CHANNEL_ID = 'reminders';
 const TOKEN_KEY = 'zalivalko.pushToken';
 const ASK_DISMISSED_KEY = 'zalivalko.remindersAskDismissed';
 
@@ -46,7 +46,7 @@ export function deviceTimeZone(): string {
 async function ensureChannel(): Promise<void> {
   // Android 13+ only shows the permission prompt once a channel exists.
   if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+  await Notifications.setNotificationChannelAsync(REMINDERS_CHANNEL_ID, {
     name: strings.reminders.channelName,
     importance: Notifications.AndroidImportance.HIGH,
   });

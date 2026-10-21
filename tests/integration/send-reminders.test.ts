@@ -310,7 +310,7 @@ describe('the send-reminders job for a Member who chose the digest', () => {
       expect.objectContaining({
         title: '2 plants need water',
         body: 'Basil, Fern',
-        data: { type: 'digest', plantIds: [basil.id, fern.id], day: '2026-10-13' },
+        data: { type: 'digest', plantIds: [basil.id, fern.id], plantNames: ['Basil', 'Fern'], day: '2026-10-13' },
         categoryId: 'digest',
         channelId: 'reminders',
       }),

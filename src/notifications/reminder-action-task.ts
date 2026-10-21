@@ -15,7 +15,7 @@ import {
   WATERED_ALL_ACTION,
   type ReminderActionDevice,
 } from './reminder-actions';
-import { deviceTimeZone } from './reminders';
+import { deviceTimeZone, REMINDERS_CHANNEL_ID } from './reminders';
 import { dismissWateredReminders, type WateredPushDevice } from './watered-push';
 
 // Wires the Watered and Tomorrow buttons on a Reminder, and Watered all on a digest, to
@@ -65,6 +65,12 @@ const shown: WateredPushDevice = {
     }));
   },
   dismiss: (notificationId) => Notifications.dismissNotificationAsync(notificationId),
+  async present(digest) {
+    await Notifications.scheduleNotificationAsync({
+      content: { ...digest, sound: 'default' },
+      trigger: { channelId: REMINDERS_CHANNEL_ID },
+    });
+  },
 };
 
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(TASK, async ({ data }) => {

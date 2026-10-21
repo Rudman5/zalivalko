@@ -17,7 +17,7 @@ export type ReminderActionResponse = {
   actionIdentifier: string;
   /** The displayed notification, for dismissing it. */
   notificationId: string;
-  /** The notification's data: `{ type: 'reminder', plantId }` or `{ type: 'digest', plantIds, day }`. */
+  /** The notification's data: `{ type: 'reminder', plantId }` or `{ type: 'digest', plantIds, plantNames, day }`. */
   data: unknown;
 };
 
