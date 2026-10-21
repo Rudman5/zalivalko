@@ -390,7 +390,7 @@ isOneToOne: false
             }[]
                            },
 "reminder_job_state":
-{ Args: Record<PropertyKey, never>; Returns: {
+{ Args: { "now": string }; Returns: {
               "household_id": string,"members": Json,"plants": Json,"winter": Json
             }[]
                            },

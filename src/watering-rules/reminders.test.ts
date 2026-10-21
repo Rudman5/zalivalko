@@ -240,4 +240,17 @@ describe('reminderPlan for a Member who chose the digest', () => {
     // Still unwatered the next evening: a new digest.
     expect(digests('2026-10-29T18:00:00Z', [digested]).map((r) => r.digest?.length)).toEqual([2]);
   });
+
+  it('holds a Plant that became due after today’s digest for tomorrow’s', () => {
+    // Today's digest listed only Monstera; Basil became due since (e.g. a Watering was undone).
+    const digested = { ...anaDigest, sent: [{ plantId: 'monstera', day: '2026-10-28' }] };
+
+    expect(digests('2026-10-28T20:00:00Z', [digested])).toEqual([]);
+    expect(digests('2026-10-29T18:00:00Z', [digested]).map((r) => r.digest)).toEqual([
+      [
+        ['monstera', { kind: 'overdue', days: 2 }],
+        ['basil', { kind: 'overdue', days: 1 }],
+      ],
+    ]);
+  });
 });

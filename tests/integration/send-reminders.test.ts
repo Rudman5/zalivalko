@@ -350,6 +350,29 @@ describe('the send-reminders job for a Member who chose the digest', () => {
     });
   });
 
+  it('holds a Plant that becomes due after today’s digest for tomorrow’s', async () => {
+    const { ana, fern, basil } = await flatWithFernAndBasilDue();
+    await run(dueDayEvening);
+    const [living] = (await admin.from('rooms').select('id')).data!;
+    const cactus = await createPlant(ana.client, {
+      roomId: living.id,
+      name: 'Cactus too',
+      description: '',
+      summerIntervalDays: 1,
+      winterIntervalDays: 1,
+      lastWateredAt: '2026-10-10T10:00:00Z',
+    });
+
+    received = [];
+    await run('2026-10-13T20:00:00Z');
+    expect(received.filter((m) => m.to === 'ExponentPushToken[ana-phone]')).toEqual([]);
+
+    await run(nextEvening);
+    expect(received.find((m) => m.to === 'ExponentPushToken[ana-phone]')?.data).toMatchObject({
+      plantIds: [basil.id, cactus.id, fern.id],
+    });
+  });
+
   it('tries the whole digest again on the next run when Expo push could not be reached', async () => {
     await flatWithFernAndBasilDue();
     reachable = false;

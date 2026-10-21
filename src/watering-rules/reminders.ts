@@ -71,8 +71,9 @@ export type Reminder<P extends ReminderPlant = ReminderPlant> = PlantReminder<P>
  * already sent to them that day or they snoozed it (Tomorrow) through that day. An unwatered
  * Plant is so reminded again every day. A Member gets no Reminders for the Plants they have
  * Muted, and none at all while they have paused them.
- * A Member who chose the digest gets those Plants in one digest instead, at most one per run;
- * its Plants count as sent to them, each on its own, just like per-Plant Reminders.
+ * A Member who chose the digest gets those Plants in one digest instead, at most one a day;
+ * its Plants count as sent to them, each on its own, just like per-Plant Reminders, and a Plant
+ * that becomes due after that day's digest went out waits for the next day's.
  * Members come in the given order, and each Member's Plants in the given order.
  */
 export function reminderPlan<P extends ReminderPlant>(input: {
@@ -87,6 +88,9 @@ export function reminderPlan<P extends ReminderPlant>(input: {
     if (member.paused) continue;
     const { day, time } = localDayAndTime(now, member.timeZone);
     if (time < member.reminderTime) continue;
+    const digest = member.reminderStyle === 'digest';
+    // At most one digest a day: anything sent today means today's has gone out.
+    if (digest && member.sent.some((s) => s.day === day)) continue;
     const skipped = new Set(member.sent.filter((s) => s.day === day).map((s) => s.plantId));
     for (const plantId of member.mutedPlantIds ?? []) skipped.add(plantId);
     for (const snooze of member.snoozes ?? []) if (day <= snooze.through) skipped.add(snooze.plantId);
@@ -99,7 +103,7 @@ export function reminderPlan<P extends ReminderPlant>(input: {
       if (status.kind === 'upcoming') continue;
       duePlants.push({ plant, dueDate: due, status });
     }
-    if (member.reminderStyle === 'digest') {
+    if (digest) {
       if (duePlants.length > 0) reminders.push({ kind: 'digest', memberId: member.id, day, plants: duePlants });
     } else {
       for (const due of duePlants) reminders.push({ kind: 'plant', memberId: member.id, day, ...due });

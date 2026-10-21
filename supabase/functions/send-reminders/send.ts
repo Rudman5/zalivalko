@@ -7,8 +7,8 @@
 // Reminders and the Plants each Member Muted. Each Reminder is first claimed in
 // reminders_sent (Member, Plant, Member's day), so overlapping runs never send it twice; a
 // claim whose push reached none of the Member's devices is released, so the next run retries.
-// A Member who chose the digest gets one notification listing their due Plants, each claimed
-// on its own the same way, with the Watered all button.
+// A Member who chose the digest gets one notification a day listing their due Plants, each
+// claimed on its own the same way, with the Watered all button.
 // Expo push API: https://docs.expo.dev/push-notifications/sending-notifications/
 import { strings } from '../../../src/strings.ts';
 import {
@@ -84,7 +84,7 @@ type MemberMutes = { member_id: string; paused: boolean; muted_plant_ids: string
 
 /** Sends what is due; returns how many Reminders reached at least one device. */
 export async function sendReminders({ db, push, now }: SendOptions): Promise<{ sent: number }> {
-  const households = (await call(db, 'reminder_job_state')) as HouseholdState[];
+  const households = (await call(db, 'reminder_job_state', { now })) as HouseholdState[];
   // Each Member's pause and Mutes.
   const mutes = new Map(
     ((await call(db, 'reminder_job_mutes')) as MemberMutes[]).map((m) => [m.member_id, m]),
@@ -117,11 +117,13 @@ export async function sendReminders({ db, push, now }: SendOptions): Promise<{ s
       day: string;
     }[]).map((row) => keyString({ memberId: row.member_id, plantId: row.plant_id, day: row.day })),
   );
-  // Only what this run claimed: another run sends the rest.
-  const toSend = planned.flatMap(({ reminder, devices }) => {
-    const mine = onlyClaimed(reminder, claimed);
-    return mine ? [{ reminder: mine, devices }] : [];
-  });
+  // Only what this run claimed: another run sends the rest. A digest another run already
+  // claimed part of went out today, so none of it is sent and its claims are given back.
+  const toSend = planned.filter(({ reminder }) => toKeys(reminder).every((k) => claimed.has(keyString(k))));
+  const givenBack = planned
+    .filter((p) => !toSend.includes(p))
+    .flatMap((p) => toKeys(p.reminder))
+    .filter((k) => claimed.has(keyString(k)));
   const messages = toSend.flatMap(({ reminder, devices }, index) =>
     devices.map((to) => ({ index, message: toMessage(reminder, to) })),
   );
@@ -141,7 +143,7 @@ export async function sendReminders({ db, push, now }: SendOptions): Promise<{ s
 
   if (gone.length > 0) await call(db, 'forget_devices', { tokens: gone });
   const failed = toSend.filter((_, index) => !delivered.has(index)).flatMap((p) => toKeys(p.reminder));
-  await call(db, 'release_reminders', { reminders: failed });
+  await call(db, 'release_reminders', { reminders: [...failed, ...givenBack] });
   return { sent: delivered.size };
 }
 
@@ -151,14 +153,6 @@ type Key = { memberId: string; plantId: string; day: string };
 function toKeys(r: Reminder): Key[] {
   const plants = r.kind === 'digest' ? r.plants.map((p) => p.plant) : [r.plant];
   return plants.map((plant) => ({ memberId: r.memberId, plantId: plant.id, day: r.day }));
-}
-
-/** The Reminder as far as this run claimed it, or null if it claimed none of it. */
-function onlyClaimed(r: Reminder<Plant>, claimed: Set<string>): Reminder<Plant> | null {
-  const isClaimed = (plant: Plant) => claimed.has(keyString({ memberId: r.memberId, plantId: plant.id, day: r.day }));
-  if (r.kind === 'plant') return isClaimed(r.plant) ? r : null;
-  const plants = r.plants.filter((p) => isClaimed(p.plant));
-  return plants.length > 0 ? { ...r, plants } : null;
 }
 
 function keyString(k: Key): string {
