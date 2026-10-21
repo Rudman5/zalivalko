@@ -119,7 +119,7 @@ It answers `200 {species}` with the list's size, `403` without the service key, 
 
 ## Identification (Pl@ntNet)
 
-Adding a Plant with a photo sends the photo to the `identify` Edge Function, which asks Pl@ntNet with the same `PLANTNET_API_KEY` secret (and `PLANTNET_API_URL`, if set) and returns the top 3 candidate Species. Only Members of a Household may call it. The app calls it through `identifyPlant` in `src/data/identification.ts`; replacing a Plant's photo (the Species check) uses the same call. Each identification counts against Pl@ntNet's free 500 a day. Deploy it with `pnpm exec supabase functions deploy identify --use-api`.
+Adding a Plant with a photo sends the photo to the `identify` Edge Function, which asks Pl@ntNet with the same `PLANTNET_API_KEY` secret (and `PLANTNET_API_URL`, if set) and returns the top 3 candidate Species. Only Members of a Household may call it. The app calls it through `identifyPlant` in `src/data/identification.ts`; replacing a Plant's photo (the Species check) uses the same call, and so does **Identify its Species** on a Plant saved with a photo but no Species (from its page or edit screen), which identifies the stored photo. When Identification or the Species check can't run (offline, or Pl@ntNet failing), the app says so without holding up saving. Each identification counts against Pl@ntNet's free 500 a day. Deploy it with `pnpm exec supabase functions deploy identify --use-api`.
 
 POST the photo's bytes with `content-type: image/jpeg` or `image/png` and the Member's access token. It answers `200 {candidates}`, `400 photo_invalid`, `401 not_signed_in`, `403 not_a_member`, `502 {error: 'plantnet_failed', status}` (status `0` when unreachable, `429` over the daily limit) and `503 not_configured`.
 
@@ -176,6 +176,7 @@ On the Android tablet (landscape and portrait) and a phone, with the preview bui
 - [ ] Create a Household on one device; join it with the invite code on the other
 - [ ] Add Rooms; add Plants with a photo; pick a Species from Identification; a Care suggestion fills the Watering intervals
 - [ ] Replace a Plant's photo (Species check)
+- [ ] Offline, add a Plant with a photo; back online, Identify its Species from its page
 - [ ] Tap Watered; it appears on the other device without reloading; offline taps sync when back online
 - [ ] Set the Reminder time a few minutes ahead; the Reminder arrives
 - [ ] With the app closed, Watered and Tomorrow on a Reminder work; Mute a Plant and pause Reminders

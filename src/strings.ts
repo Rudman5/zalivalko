@@ -154,12 +154,19 @@ export const strings = {
     offline: "No internet, so the Species can't be identified now. You can still save the Plant and set its Species later.",
     failed: "Identification didn't work this time. You can still save the Plant, and type its Species or leave it empty.",
     retry: 'Try again',
+    identifyLater: 'Identify the Species from its photo',
+    downloading: 'Getting the photo…',
+    downloadFailed: "Couldn't get the Plant's photo. Check your connection and try again.",
   },
   speciesCheck: {
     looksLike: (candidate: string, percent: number, saved: string) =>
       `This looks like ${candidate} (${percent}%). Saved as ${saved}.`,
     change: 'Change Species',
     keep: 'Keep',
+    offline: "No internet, so the Species couldn't be checked against the new photo. The photo is still saved.",
+    failed: "The Species couldn't be checked against the new photo this time. The photo is still saved.",
+    retry: 'Check again',
+    ok: 'OK',
   },
   careSuggestion: {
     title: 'Care suggestion',
@@ -210,6 +217,7 @@ export const strings = {
       `The Watering by ${who}, ${when}, will be removed for everyone and the Due date moved back.`,
     confirmUndo: 'Undo Watering',
     edit: 'Edit',
+    identify: 'Identify its Species',
     delete: 'Delete Plant',
     confirmDeleteTitle: (name: string) => `Delete ${name}?`,
     confirmDeleteBody: 'The Plant and its Watering history will be deleted for everyone in the Household.',

@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { SpeciesCheckPanel } from '@/components/identification';
-import { PhotoField, readPhoto, type PickedPhoto } from '@/components/photos';
+import { IdentificationPanel, SpeciesCheckPanel } from '@/components/identification';
+import { downloadPlantPhoto, PhotoField, readPhoto, type PickedPhoto } from '@/components/photos';
 import { PlantForm } from '@/components/plants';
-import { Button, ErrorText, Screen, Title } from '@/components/ui';
+import { Body, Button, ErrorText, Screen, TextButton, Title, useColors } from '@/components/ui';
 import { getPlant, PlantError, setPlantPhoto, updatePlant, type Plant, type Species } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
 import { supabase } from '@/lib/supabase';
@@ -14,10 +15,17 @@ const t = strings.plantForm;
 
 /**
  * Edits a Plant's details. Choosing another Room moves it there. A new photo of a Plant with
- * a Species runs the Species check; changing the Species offers its Care suggestion.
+ * a Species runs the Species check; changing the Species offers its Care suggestion. A Plant
+ * saved with a photo but no Species can be identified from that photo (`identify=1` starts
+ * right away).
  */
 export default function EditPlantScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, identify } = useLocalSearchParams<{ id: string; identify?: string }>();
+  const colors = useColors();
+  // Identifying the saved photo: fetching it, then identifying it, or fetching it failed.
+  const [saved, setSaved] = useState<
+    { kind: 'idle' } | { kind: 'downloading' } | { kind: 'ready'; photo: PickedPhoto } | { kind: 'failed' }
+  >({ kind: 'idle' });
   const [loaded, setLoaded] = useState<{ plant: Plant; rooms: Room[] } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
@@ -40,6 +48,22 @@ export default function EditPlantScreen() {
     load();
   }, [load]);
 
+  async function identifySavedPhoto(photoPath: string) {
+    setSaved({ kind: 'downloading' });
+    try {
+      setSaved({ kind: 'ready', photo: await downloadPlantPhoto(photoPath) });
+    } catch {
+      setSaved({ kind: 'failed' });
+    }
+  }
+
+  const savedPhotoPath = loaded?.plant.photoPath ?? null;
+  const canIdentifySaved = savedPhotoPath !== null && loaded?.plant.species === null;
+  // Opened from the Plant page's "Identify its Species".
+  useEffect(() => {
+    if (identify === '1' && canIdentifySaved && savedPhotoPath) identifySavedPhoto(savedPhotoPath);
+  }, [identify, canIdentifySaved, savedPhotoPath]);
+
   return (
     <Screen>
       <Title>{loaded ? t.editTitle(loaded.plant.name) : ''}</Title>
@@ -58,6 +82,24 @@ export default function EditPlantScreen() {
             onPick={setPhoto}
           />
           {photo ? <SpeciesCheckPanel photo={photo} species={species} onChange={setSpecies} /> : null}
+          {!photo && canIdentifySaved && savedPhotoPath ? (
+            saved.kind === 'ready' ? (
+              <IdentificationPanel photo={saved.photo} chosen={species} onChoose={setSpecies} />
+            ) : saved.kind === 'downloading' ? (
+              <View style={styles.status}>
+                <ActivityIndicator color={colors.muted} />
+                <Body muted>{strings.identification.downloading}</Body>
+              </View>
+            ) : (
+              <>
+                {saved.kind === 'failed' ? <Body muted>{strings.identification.downloadFailed}</Body> : null}
+                <TextButton
+                  title={saved.kind === 'failed' ? strings.identification.retry : strings.identification.identifyLater}
+                  onPress={() => identifySavedPhoto(savedPhotoPath)}
+                />
+              </>
+            )
+          ) : null}
           <PlantForm
             species={species}
             onChangeSpecies={setSpecies}
@@ -80,3 +122,7 @@ export default function EditPlantScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+});

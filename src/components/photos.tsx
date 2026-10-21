@@ -1,4 +1,4 @@
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
@@ -34,6 +34,18 @@ export async function readPhoto(picked: PickedPhoto): Promise<Photo> {
   }
   const saved = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
   return { bytes: await new File(saved.uri).arrayBuffer(), contentType: 'image/jpeg' };
+}
+
+/**
+ * A Plant's stored photo, copied to the device so it can be read like a picked one (e.g. to
+ * identify a Plant saved without its Species). Throws when it can't be fetched.
+ */
+export async function downloadPlantPhoto(photoPath: string): Promise<PickedPhoto> {
+  const url = (await photoUrls(supabase, [photoPath]))[photoPath];
+  if (!url) throw new Error('photo_not_found');
+  const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const file = await File.downloadFileAsync(url, new File(Paths.cache, `plant-photo-${unique}.jpg`));
+  return { uri: file.uri };
 }
 
 /** Short-lived URLs for showing photos, by photo path. Refetched when the paths change. */

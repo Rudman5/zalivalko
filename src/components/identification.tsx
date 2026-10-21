@@ -21,7 +21,8 @@ type State =
 const percent = (confidence: number) => Math.round(confidence * 100);
 
 /**
- * Identifies the Species in a new Plant's photo and offers the top 3 candidates. Picking one
+ * Identifies the Species in a Plant's photo (a new Plant's, or one saved without its Species)
+ * and offers the top 3 candidates. Picking one
  * calls `onChoose` with its Species; "None of these" with null. Failure never blocks saving.
  */
 export function IdentificationPanel({
@@ -109,7 +110,8 @@ export function IdentificationPanel({
 /**
  * Species check for a Plant's replacement photo: identifies it and, when the Watering rules
  * say so, asks "This looks like X (84%). Saved as Y." with Change Species and Keep. Shows
- * nothing while identifying, offline or on failure, so it never holds up the photo change.
+ * nothing while identifying; offline or on failure it says the check couldn't be done, with
+ * a retry, and never holds up the photo change.
  */
 export function SpeciesCheckPanel({
   photo,
@@ -123,6 +125,8 @@ export function SpeciesCheckPanel({
 }) {
   const colors = useColors();
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [failed, setFailed] = useState<{ offline: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [kept, setKept] = useState(false);
   const checking = species !== null;
 
@@ -131,17 +135,32 @@ export function SpeciesCheckPanel({
     // A newer photo cancels this one, so a slow answer never describes the wrong photo.
     let current = true;
     setCandidates([]);
+    setFailed(null);
     setKept(false);
     readPhoto(photo)
       .then((bytes) => identifyPlant(supabase, bytes))
       .then(
         (found) => current && setCandidates(found),
-        () => {}, // Offline or failed: skip the check.
+        (e: unknown) => current && setFailed({ offline: e instanceof IdentificationError && e.reason === 'offline' }),
       );
     return () => {
       current = false;
     };
-  }, [photo.uri, checking]);
+  }, [photo.uri, checking, attempt]);
+
+  if (failed && checking && !kept) {
+    return (
+      <View
+        style={[styles.check, { borderColor: colors.border, backgroundColor: colors.chip }]}
+        accessibilityLiveRegion="polite">
+        <Body muted>{failed.offline ? strings.speciesCheck.offline : strings.speciesCheck.failed}</Body>
+        <View style={styles.checkActions}>
+          <TextButton title={strings.speciesCheck.retry} onPress={() => setAttempt((a) => a + 1)} />
+          <TextButton title={strings.speciesCheck.ok} onPress={() => setKept(true)} />
+        </View>
+      </View>
+    );
+  }
 
   const offer = kept ? null : speciesCheck(species, candidates);
   if (!offer || !species) return null;

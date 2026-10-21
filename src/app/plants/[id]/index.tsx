@@ -212,6 +212,13 @@ export default function PlantScreen() {
             })}
           </Card>
         ) : null}
+        {plant.photoPath && !plant.species ? (
+          <Button
+            title={t.identify}
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/plants/[id]/edit', params: { id: plant.id, identify: '1' } })}
+          />
+        ) : null}
         <Button
           title={t.edit}
           onPress={() => router.push({ pathname: '/plants/[id]/edit', params: { id: plant.id } })}
