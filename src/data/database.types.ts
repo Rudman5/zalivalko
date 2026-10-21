@@ -243,6 +243,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"watered_pushes": {
+                  Row: {
+                    "queued_at": string,"watering_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "queued_at"?: string,"watering_id": string
+                  }
+                  Update: {
+                    "queued_at"?: string,"watering_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "watered_pushes_watering_id_fkey"
+      columns: ["watering_id"]
+isOneToOne: true
+      referencedRelation: "waterings"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"waterings": {
                   Row: {
                     "household_id": string,"id": string,"member_id": string | null,"plant_id": string,"watered_at": string
@@ -281,6 +301,11 @@ isOneToOne: false
 "claim_reminders":
 { Args: { "reminders": Json }; Returns: {
               "day": string,"member_id": string,"plant_id": string
+            }[]
+                           },
+"claim_watered_pushes":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "plant_id": string,"queued_at": string,"tokens": (string)[],"watering_id": string
             }[]
                            },
 "create_household":
@@ -350,6 +375,9 @@ isOneToOne: false
                            },
 "release_reminders":
 { Args: { "reminders": Json }; Returns: undefined
+                           },
+"release_watered_pushes":
+{ Args: { "pushes": Json }; Returns: undefined
                            },
 "reminder_job_mutes":
 { Args: Record<PropertyKey, never>; Returns: {

@@ -14,11 +14,13 @@ import {
   type ReminderActionDevice,
 } from './reminder-actions';
 import { deviceTimeZone } from './reminders';
+import { dismissWateredReminders, type WateredPushDevice } from './watered-push';
 
-// Wires the Watered and Tomorrow buttons on a Reminder to handleReminderAction. Imported first
-// by the app's entry (index.ts), because Android runs this task headless, without the app's
-// screens, when a button is tapped while the app is closed or in the background. While the app
-// is open, the response listener gets the tap instead. Push needs a development build.
+// Wires the Watered and Tomorrow buttons on a Reminder to handleReminderAction, and the silent
+// push sent when another Member waters a Plant to dismissWateredReminders. Imported first by the
+// app's entry (index.ts), because Android runs this task headless, without the app's screens,
+// when a button is tapped or a data push arrives while the app is closed or in the background.
+// While the app is open, the listeners get them instead. Push needs a development build.
 
 const TASK = 'zalivalko-notification-action';
 
@@ -52,14 +54,28 @@ function handle(response: Notifications.NotificationResponse): Promise<unknown> 
   );
 }
 
+const shown: WateredPushDevice = {
+  async presentedNotifications() {
+    return (await Notifications.getPresentedNotificationsAsync()).map((n) => ({
+      id: n.request.identifier,
+      data: n.request.content.data,
+    }));
+  },
+  dismiss: (notificationId) => Notifications.dismissNotificationAsync(notificationId),
+};
+
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(TASK, async ({ data }) => {
-  // A button tap; anything else (data-only pushes) isn't handled here yet.
   if (data && 'actionIdentifier' in data) await handle(data).catch(() => {});
+  // A data-only push: someone else watered a Plant.
+  else if (data) await dismissWateredReminders(data, shown).catch(() => {});
   return Notifications.BackgroundNotificationTaskResult.NoData;
 });
 Notifications.registerTaskAsync(TASK).catch(() => {});
 Notifications.addNotificationResponseReceivedListener((response) => {
   void handle(response).catch(() => {});
+});
+Notifications.addNotificationReceivedListener((notification) => {
+  void dismissWateredReminders(notification, shown).catch(() => {});
 });
 
 // The buttons live on the device and must exist before a Reminder arrives, so set them up on

@@ -16,6 +16,8 @@ import {
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 
+import { isWateredPush } from './watered-push';
+
 // Reminders on this device: the notification permission, the push token registered against the
 // Member, keeping their time zone current, and opening a Plant when its Reminder is tapped.
 // Push needs a development build (not Expo Go) with FCM credentials; see README.
@@ -25,14 +27,13 @@ const CHANNEL_ID = 'reminders';
 const TOKEN_KEY = 'zalivalko.pushToken';
 const ASK_DISMISSED_KEY = 'zalivalko.remindersAskDismissed';
 
-// Show Reminders that arrive while the app is open, too.
+// Show Reminders that arrive while the app is open, too, but never the silent push that
+// someone watered a Plant.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    const show = !isWateredPush(notification.request.content.data);
+    return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+  },
 });
 
 /** The device's IANA time zone, e.g. `Europe/Ljubljana`. */
