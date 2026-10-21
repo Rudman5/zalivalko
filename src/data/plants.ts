@@ -17,6 +17,11 @@ export type Plant = {
   roomId: string;
   name: string;
   description: string;
+  /**
+   * The page its description comes from (a Care suggestion's, from Wikipedia), to credit
+   * wherever the description is shown; null for a description the Household wrote.
+   */
+  descriptionSourceUrl: string | null;
   summerIntervalDays: number;
   winterIntervalDays: number;
   species: Species | null;
@@ -44,6 +49,11 @@ export type PlantDetails = {
   winterIntervalDays: number;
   /** Null for none. Left out, adding means none and editing keeps the current Species. */
   species?: Species | null;
+  /**
+   * The page a Care suggestion's description came from, when that is the description. Left
+   * out, adding means none and editing keeps it unless the description changes.
+   */
+  descriptionSourceUrl?: string | null;
 };
 
 /** Why a change to a Plant was refused. */
@@ -83,13 +93,14 @@ function fail(error: PostgrestError): never {
 }
 
 const plantColumns =
-  'id, room_id, name, description, summer_interval_days, winter_interval_days, species_scientific_name, species_common_name, photo_path, waterings(id, watered_at, member_id)';
+  'id, room_id, name, description, description_source_url, summer_interval_days, winter_interval_days, species_scientific_name, species_common_name, photo_path, waterings(id, watered_at, member_id)';
 
 type PlantRow = {
   id: string;
   room_id: string;
   name: string;
   description: string;
+  description_source_url: string | null;
   summer_interval_days: number;
   winter_interval_days: number;
   species_scientific_name: string | null;
@@ -105,6 +116,7 @@ function toPlant(row: PlantRow): Plant {
     roomId: row.room_id,
     name: row.name,
     description: row.description,
+    descriptionSourceUrl: row.description_source_url,
     summerIntervalDays: row.summer_interval_days,
     winterIntervalDays: row.winter_interval_days,
     species: row.species_scientific_name
@@ -158,6 +170,7 @@ export async function createPlant(
     last_watered_at: details.lastWateredAt,
     species_scientific_name: details.species?.scientificName,
     species_common_name: details.species?.commonName ?? undefined,
+    description_source_url: details.descriptionSourceUrl ?? undefined,
   });
   if (error) fail(error);
   return getPlant(client, data);
@@ -174,6 +187,7 @@ export async function updatePlant(client: Client, plantId: string, details: Plan
       summer_interval_days: details.summerIntervalDays,
       winter_interval_days: details.winterIntervalDays,
       ...(details.species === undefined ? {} : speciesColumns(details.species)),
+      ...(details.descriptionSourceUrl === undefined ? {} : { description_source_url: details.descriptionSourceUrl }),
     })
     .eq('id', plantId)
     .select('id')

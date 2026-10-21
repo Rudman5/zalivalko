@@ -138,6 +138,61 @@ describe('editing a Plant', () => {
   });
 });
 
+describe('where a Plant’s description comes from', () => {
+  const wikipedia = 'https://en.wikipedia.org/wiki/Monstera_deliciosa';
+
+  it('is recorded with a Care suggestion’s description, for crediting Wikipedia', async () => {
+    const { ana, bor, living } = await flatWithTwoMembers();
+
+    const plant = await createPlant(ana.client, {
+      ...monstera,
+      roomId: living.id,
+      lastWateredAt: new Date().toISOString(),
+      descriptionSourceUrl: wikipedia,
+    });
+
+    expect(plant.descriptionSourceUrl).toBe(wikipedia);
+    expect((await getPlant(bor.client, plant.id)).descriptionSourceUrl).toBe(wikipedia);
+  });
+
+  it('is none for a description the Member wrote', async () => {
+    const { ana, living } = await flatWithTwoMembers();
+
+    const plant = await createPlant(ana.client, { ...monstera, roomId: living.id, lastWateredAt: new Date().toISOString() });
+
+    expect(plant.descriptionSourceUrl).toBeNull();
+  });
+
+  it('stays while the description does, and is cleared once it is edited away', async () => {
+    const { ana, living, balcony } = await flatWithTwoMembers();
+    const plant = await createPlant(ana.client, {
+      ...monstera,
+      roomId: living.id,
+      lastWateredAt: new Date().toISOString(),
+      descriptionSourceUrl: wikipedia,
+    });
+
+    const moved = await updatePlant(ana.client, plant.id, { ...monstera, roomId: balcony.id, name: 'Monstera' });
+    expect(moved.descriptionSourceUrl).toBe(wikipedia);
+
+    const rewritten = await updatePlant(ana.client, plant.id, { ...monstera, roomId: balcony.id, description: 'Mine now.' });
+    expect(rewritten.descriptionSourceUrl).toBeNull();
+  });
+
+  it('refuses a source that isn’t a web address', async () => {
+    const { ana, living } = await flatWithTwoMembers();
+
+    await expect(
+      createPlant(ana.client, {
+        ...monstera,
+        roomId: living.id,
+        lastWateredAt: new Date().toISOString(),
+        descriptionSourceUrl: 'javascript:alert(1)',
+      }),
+    ).rejects.toEqual(new PlantError('plant_description_invalid'));
+  });
+});
+
 describe('deleting a Plant', () => {
   it('removes it, with its Waterings, for every Member', async () => {
     const { ana, bor, living } = await flatWithTwoMembers();

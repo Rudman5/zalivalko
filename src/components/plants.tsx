@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { CareSuggestionPanel, useCareSuggestion } from '@/components/care-suggestion';
+import { CareSuggestionPanel, useCareSuggestion, WikipediaCredit } from '@/components/care-suggestion';
 import { SpeciesField } from '@/components/species';
 import { Body, Button, ErrorText, Field, Row, TextButton, useColors } from '@/components/ui';
 import { PlantError, type PlantDetails, type Species } from '@/data/plants';
@@ -179,6 +179,7 @@ export function PlantForm({
   const care = useCareSuggestionFields({
     species,
     initialSpecies: initial.species ?? null,
+    initialDescription: { text: initial.description ?? '', sourceUrl: initial.descriptionSourceUrl ?? null },
     adding: initial.summerIntervalDays === undefined,
     fields: { description, summer, winter },
     setFields: ({ description: d, summer: s, winter: w }) => {
@@ -187,6 +188,8 @@ export function PlantForm({
       if (w !== undefined) setWinter(w);
     },
   });
+
+  const descriptionSource = care.descriptionSource(description);
 
   async function save() {
     const trimmed = name.trim();
@@ -206,6 +209,7 @@ export function PlantForm({
           name: trimmed,
           species,
           description: description.trim(),
+          descriptionSourceUrl: care.descriptionSource(description),
           summerIntervalDays: summerDays,
           winterIntervalDays: winterDays,
         },
@@ -242,7 +246,7 @@ export function PlantForm({
         query={speciesQuery}
         onChangeQuery={setSpeciesQuery}
       />
-      <CareSuggestionPanel {...care} />
+      <CareSuggestionPanel {...care.panel} />
       <Field
         label={f.descriptionLabel}
         placeholder={f.descriptionPlaceholder}
@@ -251,6 +255,7 @@ export function PlantForm({
         multiline
         maxLength={2000}
       />
+      {descriptionSource ? <WikipediaCredit url={descriptionSource} /> : null}
       <Row>
         <View style={styles.half}>
           <Field label={f.summerLabel} value={summer} onChangeText={setSummer} keyboardType="number-pad" maxLength={3} />
@@ -295,12 +300,15 @@ type CareFields = { description: string; summer: string; winter: string };
 function useCareSuggestionFields({
   species,
   initialSpecies,
+  initialDescription,
   adding,
   fields,
   setFields,
 }: {
   species: Species | null;
   initialSpecies: Species | null;
+  /** The saved description, and the page it comes from, if any. */
+  initialDescription: { text: string; sourceUrl: string | null };
   adding: boolean;
   fields: CareFields;
   setFields: (fields: Partial<CareFields>) => void;
@@ -312,6 +320,8 @@ function useCareSuggestionFields({
   const [filled, setFilled] = useState<Partial<Record<keyof CareFields, { before: string; value: string }>>>({});
   const latest = useRef(fields);
   latest.current = fields;
+  // Each suggested description seen in this form, with the page it comes from.
+  const [sources, setSources] = useState<{ text: string; url: string }[]>([]);
 
   const suggested: Partial<CareFields> = {};
   if (state.kind === 'found') {
@@ -325,6 +335,8 @@ function useCareSuggestionFields({
 
   useEffect(() => {
     if (state.kind !== 'found') return;
+    const { description, descriptionUrl } = state.suggestion;
+    if (description && descriptionUrl) setSources((known) => [...known, { text: description, url: descriptionUrl }]);
     const current = latest.current;
     // A field the suggestion for an earlier Species filled in counts as empty.
     const untouched = (key: keyof CareFields) => filled[key]?.value === current[key];
@@ -347,7 +359,15 @@ function useCareSuggestionFields({
   }, [state]);
 
   const keys = Object.keys(suggested) as (keyof CareFields)[];
-  return {
+  /** Where a description comes from: a suggestion's page while it is that suggestion's text. */
+  const descriptionSource = (description: string): string | null => {
+    const text = description.trim();
+    if (!text) return null;
+    const suggestedText = sources.find((s) => s.text === text);
+    if (suggestedText) return suggestedText.url;
+    return text === initialDescription.text ? initialDescription.sourceUrl : null;
+  };
+  const panel = {
     state: name && dismissedFor !== name ? state : ({ kind: 'idle' } as const),
     filledIn: keys.some((key) => filled[key]?.value === fields[key]),
     canUse: keys.some((key) => suggested[key] !== fields[key]),
@@ -367,6 +387,7 @@ function useCareSuggestionFields({
     },
     onRetry: retry,
   };
+  return { panel, descriptionSource };
 }
 
 const styles = StyleSheet.create({

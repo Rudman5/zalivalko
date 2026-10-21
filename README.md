@@ -125,7 +125,7 @@ POST the photo's bytes with `content-type: image/jpeg` or `image/png` and the Me
 
 ## Care suggestions (Perenual and Wikipedia)
 
-When a Member picks a Species in the Plant form, the app asks the `care-suggestion` Edge Function for a Care suggestion: a summer Watering interval from Perenual's watering benchmark (the middle of its range, e.g. "5-7" days gives 6), a winter one twice as long, and a description from Wikipedia's page summary, shown with its CC BY-SA credit. Fields still empty (or, for a new Plant, at their defaults) are filled in; anything else changes only when the Member taps **Use suggestion**, and **Ignore** puts back what was filled in.
+When a Member picks a Species in the Plant form, the app asks the `care-suggestion` Edge Function for a Care suggestion: a summer Watering interval from Perenual's watering benchmark (the middle of its range, e.g. "5-7" days gives 6), a winter one twice as long, and a description from Wikipedia's page summary, shown with its CC BY-SA credit. Fields still empty (or, for a new Plant, at their defaults) are filled in; anything else changes only when the Member taps **Use suggestion**, and **Ignore** puts back what was filled in. A Plant whose description is a suggested one records the Wikipedia page in `plants.description_source_url` and shows the credit with it; editing the description away from that text clears it.
 
 Each Species is looked up once and cached in the `care_suggestions` table, so Perenual's free tier (100 requests a day, care details only for its first 3,000 species) is enough. "No suggestion" is cached too and looked up again after 30 days. A lookup where Perenual or Wikipedia failed is not cached.
 

@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
+import { WikipediaCredit } from '@/components/care-suggestion';
 import { useLiveData } from '@/components/live';
 import { MutePlant } from '@/components/mutes';
 import { usePhotoUrls } from '@/components/photos';
@@ -141,7 +142,12 @@ export default function PlantScreen() {
             {due ? <Body muted>{describeDueStatus(dueStatus(due, today()))}</Body> : null}
           </View>
         </View>
-        {plant.description ? <Body>{plant.description}</Body> : null}
+        {plant.description ? (
+          <View style={styles.description}>
+            <Body>{plant.description}</Body>
+            {plant.descriptionSourceUrl ? <WikipediaCredit url={plant.descriptionSourceUrl} /> : null}
+          </View>
+        ) : null}
         <Card>
           {plant.species ? (
             <>
@@ -224,4 +230,5 @@ const styles = StyleSheet.create({
   historyText: { flex: 1, minWidth: 0 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   heroText: { flex: 1, gap: 4 },
+  description: { gap: 4 },
 });
