@@ -10,7 +10,7 @@ import {
   updatePlant,
 } from '../../src/data/plants.ts';
 import { createRoom } from '../../src/data/rooms.ts';
-import { resetData, signInAsNewPerson } from './helpers.ts';
+import { expectAboutNow, resetData, signInAsNewPerson } from './helpers.ts';
 
 beforeEach(resetData);
 
@@ -82,6 +82,16 @@ describe('adding a Plant', () => {
       }),
     ).rejects.toEqual(new PlantError(reason));
     expect(await listPlants(ana.client)).toEqual([]);
+  });
+
+  it('records a first Watering ahead of the server’s clock (a phone clock that’s fast) as now', async () => {
+    const { ana, living } = await flatWithTwoMembers();
+    const tenMinutesAhead = new Date(Date.now() + 10 * 60_000).toISOString();
+
+    const plant = await createPlant(ana.client, { ...monstera, roomId: living.id, lastWateredAt: tenMinutesAhead });
+
+    expect(Date.parse(plant.lastWatering!.wateredAt)).toBeLessThan(Date.parse(tenMinutesAhead));
+    expectAboutNow(plant.lastWatering!.wateredAt);
   });
 });
 

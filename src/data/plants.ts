@@ -142,7 +142,8 @@ export async function getPlant(client: Client, plantId: string): Promise<Plant> 
 
 /**
  * Adds a Plant to one of the Household's Rooms and records its first Watering at
- * `lastWateredAt` (an ISO instant, not in the future), credited to the signed-in Member.
+ * `lastWateredAt` (an ISO instant), credited to the signed-in Member. A time ahead of the
+ * server's clock (a phone clock that's fast) is recorded as now; over a day ahead is refused.
  */
 export async function createPlant(
   client: Client,

@@ -5,7 +5,7 @@ import { createPlant, deletePlant, getPlant, type Plant } from '../../src/data/p
 import { createRoom } from '../../src/data/rooms.ts';
 import { listWaterings, undoWatering, waterPlant, WateringError } from '../../src/data/waterings.ts';
 import { DEFAULT_WINTER, dueDate } from '../../src/watering-rules/index.ts';
-import { resetData, signInAsNewPerson } from './helpers.ts';
+import { expectAboutNow, resetData, signInAsNewPerson } from './helpers.ts';
 
 beforeEach(resetData);
 
@@ -38,13 +38,11 @@ function dueDateOf(plant: Plant): string {
 describe('watering a Plant', () => {
   it('records a Watering by the Member who tapped, now, which every Member sees as the last one', async () => {
     const { ana, bor, monstera } = await flatWithAMonstera();
-    const before = Date.now();
 
     const watering = await waterPlant(bor.client, monstera.id);
 
     expect(watering.memberId).toBe(bor.id);
-    expect(Date.parse(watering.wateredAt)).toBeGreaterThanOrEqual(before - 5_000);
-    expect(Date.parse(watering.wateredAt)).toBeLessThanOrEqual(Date.now() + 5_000);
+    expectAboutNow(watering.wateredAt);
     const seenByAna = await getPlant(ana.client, monstera.id);
     expect(seenByAna.lastWatering).toEqual(watering);
     expect(seenByAna.previousWatering).toMatchObject({ wateredAt: firstWateredAt, memberId: ana.id });
@@ -95,7 +93,8 @@ describe('sending a Watering saved on the device', () => {
 
     const watering = await waterPlant(ana.client, monstera.id, { id: crypto.randomUUID(), wateredAt: tomorrow });
 
-    expect(Date.parse(watering.wateredAt)).toBeLessThanOrEqual(Date.now() + 5_000);
+    expect(Date.parse(watering.wateredAt)).toBeLessThan(Date.parse(tomorrow));
+    expectAboutNow(watering.wateredAt);
   });
 
   it('refuses it when the Plant was deleted meanwhile', async () => {

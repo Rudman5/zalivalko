@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { inject } from 'vitest';
+import { expect, inject } from 'vitest';
 
 import type { Database } from '../../src/data/database.types.ts';
 
@@ -85,4 +85,17 @@ async function removeAllPhotos(prefix: string): Promise<void> {
     const { error: removeError } = await bucket.remove(files);
     if (removeError) throw removeError;
   }
+}
+
+/**
+ * How far the database's clock may be from this test runner's: they run on different machines
+ * (Docker's VM and the host), and a loaded machine answers late.
+ */
+const CLOCK_TOLERANCE_MS = 60_000;
+
+/** Asserts that an instant the server recorded as "now" is about now on the test runner's clock. */
+export function expectAboutNow(instant: string): void {
+  const ms = Date.parse(instant);
+  expect(ms).toBeGreaterThan(Date.now() - CLOCK_TOLERANCE_MS);
+  expect(ms).toBeLessThan(Date.now() + CLOCK_TOLERANCE_MS);
 }
