@@ -8,19 +8,19 @@
 // A Watering whose push reached none of the devices (Expo couldn't be reached) goes back on
 // the queue for the next run. Delivery isn't guaranteed: Android may drop a data push, and the
 // Reminder then stays up until the Member dismisses it.
-// Expo push API: https://docs.expo.dev/push-notifications/sending-notifications/
 
+import type { WateredData } from '../../../src/notifications/payloads.ts';
 import { call, type RpcDatabase } from '../_shared/database.ts';
+import { deviceGone, type ExpoPush, sendPushes } from '../_shared/expo-push.ts';
 
-export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
-const PUSH_BATCH = 100; // Expo's limit per request
+export { EXPO_PUSH_URL } from '../_shared/expo-push.ts';
 
 /** The database calls the job needs, with the service role key. */
 export type WateredPushesDatabase = RpcDatabase<'claim_watered_pushes' | 'release_watered_pushes' | 'forget_devices'>;
 
 export type SendWateredPushesOptions = {
   db: WateredPushesDatabase;
-  push: { url: string; accessToken?: string };
+  push: ExpoPush;
 };
 
 /**
@@ -29,13 +29,11 @@ export type SendWateredPushesOptions = {
  */
 export type WateredPushMessage = {
   to: string;
-  data: { type: 'watered'; plantId: string };
+  data: WateredData;
   priority: 'high';
   /** iOS: wake the app in the background. */
   contentAvailable: true;
 };
-
-type PushTicket = { status: 'ok'; id: string } | { status: 'error'; message: string; details?: { error?: string } };
 
 type Claimed = { watering_id: string; plant_id: string; queued_at: string; tokens: string[] };
 
@@ -50,19 +48,16 @@ export async function sendWateredPushes({ db, push }: SendWateredPushesOptions):
   const reached = new Set<string>();
   const failed = new Set<string>();
   const gone: string[] = [];
-  for (let i = 0; i < messages.length; i += PUSH_BATCH) {
-    const batch = messages.slice(i, i + PUSH_BATCH);
-    const tickets = await pushBatch(push, batch.map((m) => m.message));
-    batch.forEach(({ watering, message }, j) => {
-      const ticket = tickets?.[j];
-      if (ticket?.status === 'ok') {
-        sent++;
-        reached.add(watering.watering_id);
-      } else if (ticket?.details?.error === 'DeviceNotRegistered') gone.push(message.to);
-      else if (ticket) console.error(`Expo refused a watered push: ${ticket.message}`);
-      else failed.add(watering.watering_id);
-    });
-  }
+  const tickets = await sendPushes(push, messages.map((m) => m.message));
+  messages.forEach(({ watering, message }, i) => {
+    const ticket = tickets[i];
+    if (ticket?.status === 'ok') {
+      sent++;
+      reached.add(watering.watering_id);
+    } else if (deviceGone(ticket)) gone.push(message.to);
+    else if (ticket) console.error(`Expo refused a watered push: ${ticket.message}`);
+    else failed.add(watering.watering_id);
+  });
 
   if (gone.length > 0) await call(db, 'forget_devices', { tokens: gone });
   const retry = claimed.filter((w) => failed.has(w.watering_id) && !reached.has(w.watering_id));
@@ -76,25 +71,4 @@ export async function sendWateredPushes({ db, push }: SendWateredPushesOptions):
 
 function toMessage(plantId: string, to: string): WateredPushMessage {
   return { to, data: { type: 'watered', plantId }, priority: 'high', contentAvailable: true };
-}
-
-/** Sends one batch; a ticket per message, or null if Expo couldn't be reached or refused it all. */
-async function pushBatch(
-  push: SendWateredPushesOptions['push'],
-  messages: WateredPushMessage[],
-): Promise<PushTicket[] | null> {
-  const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };
-  if (push.accessToken) headers.authorization = `Bearer ${push.accessToken}`;
-  try {
-    const response = await fetch(push.url, { method: 'POST', headers, body: JSON.stringify(messages) });
-    if (!response.ok) {
-      console.error(`Expo push answered ${response.status}`);
-      return null;
-    }
-    const body = await response.json();
-    return Array.isArray(body?.data) ? body.data : null;
-  } catch (e) {
-    console.error(`Expo push couldn't be reached: ${e instanceof Error ? e.message : e}`);
-    return null;
-  }
 }

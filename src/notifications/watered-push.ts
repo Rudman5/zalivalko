@@ -5,11 +5,11 @@
 // the push arrived with the app closed, in the background or open.
 
 import { strings } from '../strings.ts';
-import { DIGEST_CATEGORY } from './reminder-actions.ts';
+import { asDigestData, asReminderData, asWateredData, DIGEST_CATEGORY, type ReceivedDigest } from './payloads.ts';
 
 /** What dismissing needs from the device. */
 export type WateredPushDevice = {
-  /** The notifications displayed now, with their data, e.g. `{ type: 'reminder', plantId }`. */
+  /** The notifications displayed now, with their data (see payloads.ts). */
   presentedNotifications(): Promise<{ id: string; data: unknown }[]>;
   dismiss(notificationId: string): Promise<void>;
   /** Shows a notification now, e.g. a digest that lists fewer Plants than the one it replaces. */
@@ -20,15 +20,14 @@ export type WateredPushDevice = {
 export type PresentedDigest = {
   title: string;
   body: string;
-  data: DigestData;
+  data: ReceivedDigest;
   categoryIdentifier: typeof DIGEST_CATEGORY;
 };
 
-type DigestData = { type: 'digest'; plantIds: string[]; plantNames?: string[]; day?: string };
 
 /** Whether a notification's data is a watered push, which is never shown. */
 export function isWateredPush(data: unknown): boolean {
-  return plantIdOf(data, 'watered') !== null;
+  return asWateredData(data) !== null;
 }
 
 /**
@@ -39,16 +38,16 @@ export function isWateredPush(data: unknown): boolean {
  * background task and the app's listener.
  */
 export async function dismissWateredReminders(payload: unknown, device: WateredPushDevice): Promise<number> {
-  const plantId = plantIdOf(pushData(payload), 'watered');
+  const plantId = asWateredData(pushData(payload))?.plantId;
   if (!plantId) return 0;
   let cleared = 0;
   for (const shown of await device.presentedNotifications()) {
-    if (plantIdOf(shown.data, 'reminder') === plantId) {
+    if (asReminderData(shown.data)?.plantId === plantId) {
       await device.dismiss(shown.id);
       cleared++;
       continue;
     }
-    const digest = digestOf(shown.data);
+    const digest = asDigestData(shown.data);
     if (!digest?.plantIds.includes(plantId)) continue;
     await device.dismiss(shown.id);
     cleared++;
@@ -59,12 +58,12 @@ export async function dismissWateredReminders(payload: unknown, device: WateredP
 }
 
 /** The digest listing only its other Plants, so Watered all covers just those; null if none. */
-function withoutPlant(digest: DigestData, plantId: string): PresentedDigest | null {
+function withoutPlant(digest: ReceivedDigest, plantId: string): PresentedDigest | null {
   const keep = digest.plantIds.map((id, i) => ({ id, name: digest.plantNames?.[i] })).filter((p) => p.id !== plantId);
   if (keep.length === 0) return null;
   // Names line up with the ids unless a malformed push said otherwise; then no list of names.
   const names = digest.plantNames?.length === digest.plantIds.length ? keep.map((p) => p.name!) : undefined;
-  const data: DigestData = { type: 'digest', plantIds: keep.map((p) => p.id) };
+  const data: ReceivedDigest = { type: 'digest', plantIds: keep.map((p) => p.id) };
   if (names) data.plantNames = names;
   if (digest.day) data.day = digest.day;
   return {
@@ -73,22 +72,6 @@ function withoutPlant(digest: DigestData, plantId: string): PresentedDigest | nu
     data,
     categoryIdentifier: DIGEST_CATEGORY,
   };
-}
-
-function digestOf(data: unknown): DigestData | null {
-  if (typeof data !== 'object' || data === null) return null;
-  const fields = data as Partial<Record<keyof DigestData, unknown>>;
-  if (fields.type !== 'digest' || !isStrings(fields.plantIds)) return null;
-  return {
-    type: 'digest',
-    plantIds: fields.plantIds,
-    plantNames: isStrings(fields.plantNames) ? fields.plantNames : undefined,
-    day: typeof fields.day === 'string' ? fields.day : undefined,
-  };
-}
-
-function isStrings(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((v) => typeof v === 'string');
 }
 
 /**
@@ -107,10 +90,4 @@ function pushData(payload: unknown): unknown {
   } catch {
     return null;
   }
-}
-
-function plantIdOf(data: unknown, type: 'watered' | 'reminder'): string | null {
-  if (typeof data !== 'object' || data === null) return null;
-  const fields = data as { type?: unknown; plantId?: unknown };
-  return fields.type === type && typeof fields.plantId === 'string' ? fields.plantId : null;
 }

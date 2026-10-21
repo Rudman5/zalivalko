@@ -9,9 +9,16 @@
 // claim whose push reached none of the Member's devices is released, so the next run retries.
 // A Member who chose the digest gets one notification a day listing their due Plants, each
 // claimed on its own the same way, with the Watered all button.
-// Expo push API: https://docs.expo.dev/push-notifications/sending-notifications/
+import {
+  DIGEST_CATEGORY,
+  REMINDER_CATEGORY,
+  REMINDERS_CHANNEL_ID,
+  type DigestData,
+  type ReminderData,
+} from '../../../src/notifications/payloads.ts';
 import { strings } from '../../../src/strings.ts';
 import { call, type RpcDatabase } from '../_shared/database.ts';
+import { deviceGone, type ExpoPush, sendPushes } from '../_shared/expo-push.ts';
 import {
   reminderPlan,
   type Reminder,
@@ -20,11 +27,7 @@ import {
   type Winter,
 } from '../../../src/watering-rules/index.ts';
 
-export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
-const PUSH_BATCH = 100; // Expo's limit per request
-const CHANNEL_ID = 'reminders'; // created by the app
-const CATEGORY_ID = 'reminder';
-const DIGEST_CATEGORY_ID = 'digest';
+export { EXPO_PUSH_URL } from '../_shared/expo-push.ts';
 
 /** The database calls the job needs, with the service role key. */
 export type RemindersDatabase = RpcDatabase<
@@ -38,34 +41,25 @@ export type RemindersDatabase = RpcDatabase<
 
 export type SendOptions = {
   db: RemindersDatabase;
-  push: { url: string; accessToken?: string };
+  push: ExpoPush;
   /** The current instant (ISO). */
   now: string;
 };
 
 /**
- * What a pushed Reminder carries for the app: the Plant of a per-Plant Reminder, or the Plants
- * listed in a digest (with their names), so a Watering elsewhere can find and clear it, or show
- * the digest again without that Plant; and the Member's day it was sent for, which Tomorrow
- * snoozes through.
+ * A Reminder as pushed to a device. Its data (see payloads.ts) names the Plants, so a Watering
+ * elsewhere can find and clear it, and the Member's day it was sent for.
  */
-export type ReminderData =
-  | { type: 'reminder'; plantId: string; day: string }
-  | { type: 'digest'; plantIds: string[]; plantNames: string[]; day: string };
-
-/** A Reminder as pushed to a device. */
 export type PushMessage = {
   to: string;
   title: string;
   body: string;
-  data: ReminderData;
+  data: ReminderData | DigestData;
   channelId: string;
   categoryId: string;
   priority: 'high';
   sound: 'default';
 };
-
-type PushTicket = { status: 'ok'; id: string } | { status: 'error'; message: string; details?: { error?: string } };
 
 type Plant = ReminderPlant & { name: string; roomName: string };
 type Member = ReminderMember & { devices: string[] };
@@ -125,16 +119,13 @@ export async function sendReminders({ db, push, now }: SendOptions): Promise<{ s
 
   const delivered = new Set<number>();
   const gone: string[] = [];
-  for (let i = 0; i < messages.length; i += PUSH_BATCH) {
-    const batch = messages.slice(i, i + PUSH_BATCH);
-    const tickets = await pushBatch(push, batch.map((m) => m.message));
-    batch.forEach(({ index, message }, j) => {
-      const ticket = tickets?.[j];
-      if (ticket?.status === 'ok') delivered.add(index);
-      else if (ticket?.details?.error === 'DeviceNotRegistered') gone.push(message.to);
-      else if (ticket) console.error(`Expo refused a Reminder: ${ticket.message}`);
-    });
-  }
+  const tickets = await sendPushes(push, messages.map((m) => m.message));
+  messages.forEach(({ index, message }, i) => {
+    const ticket = tickets[i];
+    if (ticket?.status === 'ok') delivered.add(index);
+    else if (deviceGone(ticket)) gone.push(message.to);
+    else if (ticket) console.error(`Expo refused a Reminder: ${ticket.message}`);
+  });
 
   if (gone.length > 0) await call(db, 'forget_devices', { tokens: gone });
   const failed = toSend.filter((_, index) => !delivered.has(index)).flatMap((p) => toKeys(p.reminder));
@@ -166,8 +157,8 @@ function toMessage(reminder: Reminder<Plant>, to: string): PushMessage {
         plantNames: reminder.plants.map((p) => p.plant.name),
         day: reminder.day,
       },
-      channelId: CHANNEL_ID,
-      categoryId: DIGEST_CATEGORY_ID,
+      channelId: REMINDERS_CHANNEL_ID,
+      categoryId: DIGEST_CATEGORY,
       priority: 'high',
       sound: 'default',
     };
@@ -177,27 +168,9 @@ function toMessage(reminder: Reminder<Plant>, to: string): PushMessage {
     title: strings.reminders.title(reminder.plant.name),
     body: strings.reminders.body(reminder.plant.roomName, reminder.status),
     data: { type: 'reminder', plantId: reminder.plant.id, day: reminder.day },
-    channelId: CHANNEL_ID,
-    categoryId: CATEGORY_ID,
+    channelId: REMINDERS_CHANNEL_ID,
+    categoryId: REMINDER_CATEGORY,
     priority: 'high',
     sound: 'default',
   };
-}
-
-/** Sends one batch; a ticket per message, or null if Expo couldn't be reached or refused it all. */
-async function pushBatch(push: SendOptions['push'], messages: PushMessage[]): Promise<PushTicket[] | null> {
-  const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };
-  if (push.accessToken) headers.authorization = `Bearer ${push.accessToken}`;
-  try {
-    const response = await fetch(push.url, { method: 'POST', headers, body: JSON.stringify(messages) });
-    if (!response.ok) {
-      console.error(`Expo push answered ${response.status}`);
-      return null;
-    }
-    const body = await response.json();
-    return Array.isArray(body?.data) ? body.data : null;
-  } catch (e) {
-    console.error(`Expo push couldn't be reached: ${e instanceof Error ? e.message : e}`);
-    return null;
-  }
 }

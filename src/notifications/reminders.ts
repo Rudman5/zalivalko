@@ -16,6 +16,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 
+import { REMINDERS_CHANNEL_ID } from './payloads';
 import { reminderTapDestination } from './reminder-actions';
 import { isWateredPush } from './watered-push';
 
@@ -24,8 +25,7 @@ import { isWateredPush } from './watered-push';
 // when its Reminder is tapped.
 // Push needs a development build (not Expo Go) with FCM credentials; see README.
 
-/** The Android channel the send-reminders job posts to. */
-export const REMINDERS_CHANNEL_ID = 'reminders';
+export { REMINDERS_CHANNEL_ID };
 const TOKEN_KEY = 'zalivalko.pushToken';
 const ASK_DISMISSED_KEY = 'zalivalko.remindersAskDismissed';
 
