@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 (Mark Plants watered)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Watered while offline updates the screen immediately and is sent once back online, surviving an app restart in between
 - [ ] Each queued Watering has a client-generated id; sending the same one twice records one Watering (backend integration test)

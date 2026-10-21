@@ -4,7 +4,7 @@
 
 **Blocked by:** 09 (Offline Waterings and live updates), 10 (Daily per-Plant Reminders)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Tapping Watered on the notification records the Watering without bringing the app to the foreground, including when offline (sent later)
 - [ ] Tapping Tomorrow records a snooze for that Member and Plant; the Reminder plan skips it until the next day's Reminder time (unit tests)

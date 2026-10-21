@@ -6,7 +6,7 @@ The main-screen design was settled by a prototype: Agenda layout (variant C) on 
 
 **Blocked by:** 05 (Add and edit Plants)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Overdue and Today groups show overdue days; the round button on any Agenda row, or the Plant page button, a Watering for the current Member and updates the Due date
 - [ ] Plant page shows the last Watering and recent history with Member names

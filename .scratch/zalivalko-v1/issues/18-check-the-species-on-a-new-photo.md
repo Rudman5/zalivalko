@@ -4,7 +4,7 @@
 
 **Blocked by:** 16 (Identify a new Plant from its photo), 17 (Care suggestions)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Replacing a photo on a Plant with a Species triggers Identification
 - [ ] The Watering rules module's Species check decides whether to prompt; unit tests cover same Species, different below 50%, and different at or above 50%

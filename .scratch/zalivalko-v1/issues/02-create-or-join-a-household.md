@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Sign in with email code)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Creating a Household makes the creator its first Member and generates a short, human-readable invite code
 - [ ] Typing a valid invite code joins that Household; an invalid code shows a clear error

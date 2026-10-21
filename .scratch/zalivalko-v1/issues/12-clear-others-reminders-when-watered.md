@@ -4,7 +4,7 @@
 
 **Blocked by:** 11 (Watered and Tomorrow buttons on Reminders)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Recording a Watering triggers a silent push to the other Members' devices
 - [ ] On receiving it, the device dismisses the displayed Reminder for that Plant

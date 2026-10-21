@@ -4,7 +4,7 @@
 
 **Blocked by:** 11 (Watered and Tomorrow buttons on Reminders)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Reminder style setting per Member, defaulting to per-Plant
 - [ ] The Reminder plan produces one digest per Member when the style is digest (unit tests)

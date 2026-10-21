@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The Expo app runs on an Android device or emulator with one documented command
 - [ ] Local Supabase starts with one documented command, and the app points at it

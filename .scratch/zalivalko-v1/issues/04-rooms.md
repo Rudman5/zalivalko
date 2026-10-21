@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Create or join a Household)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Any Member can create, rename and delete a Room
 - [ ] A Rooms screen, reachable from the main screen, lists the Household's Rooms

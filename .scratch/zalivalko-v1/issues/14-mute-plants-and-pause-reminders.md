@@ -4,7 +4,7 @@
 
 **Blocked by:** 10 (Daily per-Plant Reminders)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Mute and unmute a Plant from its Plant page; the Plant shows it's muted for this Member
 - [ ] Pause and resume all Reminders from Settings

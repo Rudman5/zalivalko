@@ -4,7 +4,7 @@
 
 **Blocked by:** 15 (Species with name autocomplete)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A server function looks up Perenual (search by scientific name, then details) and Wikipedia's page summary, and caches the result per Species
 - [ ] The Watering rules module's Care suggestion turns the benchmark into summer and winter intervals; unit tests cover ranges, single values and missing data

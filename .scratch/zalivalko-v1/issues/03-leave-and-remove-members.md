@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Create or join a Household)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A Member sets a display name after first sign-in, can change it in Settings, and the Member list shows it
 - [ ] A Member can leave and returns to the "not in a Household yet" screen

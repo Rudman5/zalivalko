@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 (Mark Plants watered)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Devices register their push token against the Member; notification permission is requested with an explanation
 - [ ] Settings edits the Member's Reminder time (default 19:00, device time zone)

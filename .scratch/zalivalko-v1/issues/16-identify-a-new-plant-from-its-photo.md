@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 (Plant photos), 15 (Species with name autocomplete)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A photo of a new Plant triggers Identification through the server function
 - [ ] Top 3 candidates show scientific name, common name, confidence and a reference picture

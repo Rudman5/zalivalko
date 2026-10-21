@@ -4,7 +4,7 @@
 
 **Blocked by:** 14 (Mute Plants and pause Reminders), 18 (Check the Species on a new photo)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] One documented command produces an installable Android build file
 - [ ] The build points at the hosted Supabase project, with server functions and the scheduled Reminder job deployed there

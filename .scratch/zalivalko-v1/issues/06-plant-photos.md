@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 (Add and edit Plants)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Take a photo or pick one from the gallery; it uploads and displays on the Plant
 - [ ] Replacing a photo removes the old one from storage

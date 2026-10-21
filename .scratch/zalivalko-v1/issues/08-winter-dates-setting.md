@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 (Mark Plants watered)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Settings shows and edits Winter start and end (month and day)
 - [ ] New Waterings use the interval in force on their day under the updated Winter dates

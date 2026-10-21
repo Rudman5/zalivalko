@@ -6,7 +6,7 @@ The main-screen design was settled by a prototype: Agenda layout (variant C) on 
 
 **Blocked by:** 04 (Rooms)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Add, edit, move and delete Plants (delete asks for confirmation)
 - [ ] "Last watered?" creates the first Watering, credited to the Member adding the Plant

@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 (Add and edit Plants)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Plants can have a Species (scientific name plus common name) or none
 - [ ] A server function loads Pl@ntNet's species list into the database; it can be re-run to refresh
