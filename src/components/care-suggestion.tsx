@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 
 import { Body, ErrorText, TextButton, useColors } from '@/components/ui';
-import { getCareSuggestion, type CareSuggestion } from '@/data/care-suggestions';
+import { CareSuggestionError, getCareSuggestion, type CareSuggestion } from '@/data/care-suggestions';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 
@@ -11,7 +11,7 @@ const t = strings.careSuggestion;
 export type CareSuggestionState =
   | { kind: 'idle' }
   | { kind: 'loading' }
-  | { kind: 'failed' }
+  | { kind: 'failed'; offline: boolean }
   | { kind: 'none' }
   | { kind: 'found'; suggestion: CareSuggestion };
 
@@ -38,8 +38,9 @@ export function useCareSuggestion(scientificName: string | null): {
       (suggestion) => {
         if (!cancelled) setState(suggestion ? { kind: 'found', suggestion } : { kind: 'none' });
       },
-      () => {
-        if (!cancelled) setState({ kind: 'failed' });
+      (e: unknown) => {
+        const offline = e instanceof CareSuggestionError && e.reason === 'offline';
+        if (!cancelled) setState({ kind: 'failed', offline });
       },
     );
     return () => {
@@ -101,7 +102,7 @@ export function CareSuggestionPanel({
       ) : null}
       {state.kind === 'failed' ? (
         <>
-          <ErrorText>{t.failed}</ErrorText>
+          <ErrorText>{state.offline ? t.offline : t.failed}</ErrorText>
           <View style={styles.actions}>
             <TextButton title={t.retry} onPress={onRetry} />
             <TextButton title={t.ignore} onPress={onIgnore} />

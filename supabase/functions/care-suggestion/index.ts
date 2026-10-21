@@ -6,7 +6,7 @@
 //     null means no suggestion is available. descriptionUrl is the Wikipedia page to credit.
 // 400 { error: 'species_invalid' }
 // 401 { error: 'not_signed_in' }
-// 502 { error: 'lookup_failed' }       Perenual or Wikipedia failed and nothing was found
+// 502 { error: 'suggestion_failed' }   Perenual or Wikipedia failed and nothing was found
 // 503 { error: 'not_configured' }      the PERENUAL_API_KEY secret isn't set
 //
 // The Perenual API key goes in Perenual's query string, which is why it stays here, in the
@@ -14,7 +14,7 @@
 // override the services' addresses (for fakes).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-import { CareCacheError, CareSourceError, lookUpCareSuggestion } from './look-up.ts';
+import { CareCacheError, CareSourceError, suggestCare } from './suggest.ts';
 
 const MAX_NAME_LENGTH = 200;
 
@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
   if (!apiKey) return json({ error: 'not_configured' }, 503);
 
   try {
-    const suggestion = await lookUpCareSuggestion(scientificName, {
+    const suggestion = await suggestCare(scientificName, {
       perenual: { url: Deno.env.get('PERENUAL_API_URL') || 'https://perenual.com', apiKey },
       wikipedia: { url: Deno.env.get('WIKIPEDIA_API_URL') || 'https://en.wikipedia.org' },
       db: admin,
@@ -47,11 +47,11 @@ Deno.serve(async (req) => {
     // Only errors known to be free of the API key are logged in full; never the raw error,
     // which could quote the request URL.
     if (e instanceof CareSourceError) {
-      console.error(`Looking up a Care suggestion failed: ${e.message}`);
-      return json({ error: 'lookup_failed' }, 502);
+      console.error(`Making a Care suggestion failed: ${e.message}`);
+      return json({ error: 'suggestion_failed' }, 502);
     }
-    if (e instanceof CareCacheError) console.error(`Looking up a Care suggestion failed: ${e.message}`);
-    else console.error(`Looking up a Care suggestion failed: ${e instanceof Error ? e.name : 'unknown error'}`);
+    if (e instanceof CareCacheError) console.error(`Making a Care suggestion failed: ${e.message}`);
+    else console.error(`Making a Care suggestion failed: ${e instanceof Error ? e.name : 'unknown error'}`);
     return json({ error: 'internal' }, 500);
   }
 });

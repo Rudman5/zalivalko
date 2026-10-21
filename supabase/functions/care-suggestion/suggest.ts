@@ -1,4 +1,4 @@
-// Looks up a Species' Care suggestion in Perenual and Wikipedia, cached per Species.
+// Makes a Species' Care suggestion from Perenual and Wikipedia, cached per Species.
 //
 // Plain TypeScript that imports only the Watering rules, so the Edge Function (Deno) and the
 // integration tests (Node, against fake Perenual and Wikipedia) run the same code.
@@ -21,7 +21,7 @@ export type SuggestedCare = {
   descriptionUrl: string | null;
 };
 
-/** The database calls the lookup needs: supabase-js's `rpc`, with the secret key. */
+/** The database calls suggesting care needs: supabase-js's `rpc`, with the secret key. */
 // Loosely typed so that both a typed (Node) and an untyped (Deno) client fit.
 export type CareSuggestionDatabase = {
   // deno-lint-ignore no-explicit-any
@@ -31,11 +31,11 @@ export type CareSuggestionDatabase = {
   }>;
 };
 
-export type LookUpOptions = {
+export type SuggestCareOptions = {
   perenual: { url: string; apiKey: string };
   wikipedia: { url: string };
   db: CareSuggestionDatabase;
-  /** Now, for deciding whether a cached "nothing found" is old enough to look up again. */
+  /** Now, for deciding whether a cached "nothing found" is old enough to ask the sources again. */
   now?: Date;
 };
 
@@ -59,18 +59,18 @@ export class CareCacheError extends Error {
   }
 }
 
-/** A Species with nothing found is looked up again after this long, in case the sources learnt it. */
+/** A Species with nothing found is asked about again after this long, in case the sources learnt it. */
 const RETRY_NOTHING_FOUND_AFTER_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The Care suggestion for a Species, or null when there is none. Each Species is looked up
- * once and cached, "nothing found" included. If a source fails, what the other found is
+ * The Care suggestion for a Species, or null when there is none. The sources are asked about
+ * each Species once and the answer cached, "nothing found" included. If a source fails, what the other found is
  * returned but not cached; if that's nothing, the failure is thrown.
  */
-export async function lookUpCareSuggestion(
+export async function suggestCare(
   scientificName: string,
-  { perenual, wikipedia, db, now = new Date() }: LookUpOptions,
+  { perenual, wikipedia, db, now = new Date() }: SuggestCareOptions,
 ): Promise<SuggestedCare | null> {
   const name = scientificName.trim().replace(/\s+/g, ' ');
   const cached = (await call(db, 'cached_care_suggestion', { scientific_name: name })) as
@@ -109,7 +109,7 @@ export async function lookUpCareSuggestion(
 }
 
 /** Perenual's watering benchmark for exactly this Species, or null if it hasn't one. */
-async function perenualBenchmark(perenual: LookUpOptions['perenual'], name: string): Promise<unknown> {
+async function perenualBenchmark(perenual: SuggestCareOptions['perenual'], name: string): Promise<unknown> {
   const search = new URL('/api/v2/species-list', perenual.url);
   search.search = new URLSearchParams({ key: perenual.apiKey, q: name }).toString();
   const found = await getJson('Perenual', search);
@@ -132,7 +132,7 @@ async function perenualBenchmark(perenual: LookUpOptions['perenual'], name: stri
 
 /** Wikipedia's summary of the page named after the Species, or null if there's none to use. */
 async function wikipediaSummary(
-  wikipedia: LookUpOptions['wikipedia'],
+  wikipedia: SuggestCareOptions['wikipedia'],
   name: string,
 ): Promise<{ extract: string; url: string | null } | null> {
   const title = encodeURIComponent(name.replace(/ /g, '_'));

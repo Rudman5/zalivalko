@@ -1,7 +1,7 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { lookUpCareSuggestion } from '../../supabase/functions/care-suggestion/look-up.ts';
+import { suggestCare } from '../../supabase/functions/care-suggestion/suggest.ts';
 import { FakePerenual, FakeWikipedia } from './fake-care-sources.ts';
 import { admin, newAppClient, resetData, signInAsNewPerson } from './helpers.ts';
 
@@ -20,8 +20,8 @@ beforeEach(async () => {
 });
 
 /** Looks up a Species the way the care-suggestion function does, against the fakes. */
-function lookUp(scientificName: string, perenualKey = FakePerenual.apiKey) {
-  return lookUpCareSuggestion(scientificName, {
+function suggest(scientificName: string, perenualKey = FakePerenual.apiKey) {
+  return suggestCare(scientificName, {
     perenual: { url: perenual.url, apiKey: perenualKey },
     wikipedia: { url: wikipedia.url },
     db: admin,
@@ -38,12 +38,12 @@ const monsteraPage = {
   extract: 'Monstera deliciosa, the Swiss cheese plant, is a species of flowering plant.',
 };
 
-describe('looking up a Care suggestion', () => {
+describe('making a Care suggestion', () => {
   it("combines Perenual's watering benchmark with Wikipedia's description", async () => {
     perenual.species = [monstera];
     wikipedia.pages = [monsteraPage];
 
-    expect(await lookUp('Monstera deliciosa')).toEqual({
+    expect(await suggest('Monstera deliciosa')).toEqual({
       summerIntervalDays: 6,
       winterIntervalDays: 12,
       description: 'Monstera deliciosa, the Swiss cheese plant, is a species of flowering plant.',
@@ -54,18 +54,18 @@ describe('looking up a Care suggestion', () => {
   it('is cached per Species, so Perenual and Wikipedia are asked once', async () => {
     perenual.species = [monstera, { ...monstera, id: 1002, scientific_name: ['Ficus lyrata'] }];
     wikipedia.pages = [monsteraPage];
-    const first = await lookUp('Monstera deliciosa');
+    const first = await suggest('Monstera deliciosa');
 
-    // Changes after the first lookup aren't seen: the answer comes from the cache.
+    // Changes after the first suggestion aren't seen: the answer comes from the cache.
     perenual.species = [];
-    expect(await lookUp('Monstera deliciosa')).toEqual(first);
-    expect(await lookUp('  monstera DELICIOSA ')).toEqual(first);
+    expect(await suggest('Monstera deliciosa')).toEqual(first);
+    expect(await suggest('  monstera DELICIOSA ')).toEqual(first);
     expect(perenual.requests).toHaveLength(2);
     expect(wikipedia.requests).toHaveLength(1);
 
-    // Another Species is looked up on its own.
+    // Another Species is asked about on its own.
     perenual.species = [{ ...monstera, id: 1002, scientific_name: ['Ficus lyrata'], watering_general_benchmark: { value: '10', unit: 'days' } }];
-    expect(await lookUp('Ficus lyrata')).toMatchObject({ summerIntervalDays: 10, description: null });
+    expect(await suggest('Ficus lyrata')).toMatchObject({ summerIntervalDays: 10, description: null });
   });
 });
 
@@ -74,8 +74,8 @@ describe('no Care suggestion', () => {
     perenual.species = [monstera];
     wikipedia.pages = [monsteraPage];
 
-    expect(await lookUp('Plantus imaginarius')).toBeNull();
-    expect(await lookUp('Plantus imaginarius')).toBeNull();
+    expect(await suggest('Plantus imaginarius')).toBeNull();
+    expect(await suggest('Plantus imaginarius')).toBeNull();
 
     expect(perenual.requests).toHaveLength(1);
     expect(wikipedia.requests).toHaveLength(1);
@@ -88,8 +88,8 @@ describe('no Care suggestion', () => {
     ];
     wikipedia.pages = [monsteraPage, { title: 'Nephrolepis exaltata', extract: 'A fern.' }];
 
-    expect(await lookUp('Monstera deliciosa')).toMatchObject({ summerIntervalDays: null, winterIntervalDays: null });
-    expect(await lookUp('Nephrolepis exaltata')).toEqual({
+    expect(await suggest('Monstera deliciosa')).toMatchObject({ summerIntervalDays: null, winterIntervalDays: null });
+    expect(await suggest('Nephrolepis exaltata')).toEqual({
       summerIntervalDays: null,
       winterIntervalDays: null,
       description: 'A fern.',
@@ -100,11 +100,11 @@ describe('no Care suggestion', () => {
   it("leaves out the description when Wikipedia's page is a disambiguation or has no text", async () => {
     perenual.species = [monstera];
     wikipedia.pages = [{ ...monsteraPage, type: 'disambiguation' }];
-    expect(await lookUp('Monstera deliciosa')).toMatchObject({ description: null, descriptionUrl: null });
+    expect(await suggest('Monstera deliciosa')).toMatchObject({ description: null, descriptionUrl: null });
 
     perenual.species = [{ ...monstera, id: 77, scientific_name: ['Ficus lyrata'] }];
     wikipedia.pages = [{ title: 'Ficus lyrata', extract: '' }];
-    expect(await lookUp('Ficus lyrata')).toMatchObject({ summerIntervalDays: 6, description: null, descriptionUrl: null });
+    expect(await suggest('Ficus lyrata')).toMatchObject({ summerIntervalDays: 6, description: null, descriptionUrl: null });
   });
 
   it("picks Perenual's exact Species over a cultivar of it, and doesn't take another Species", async () => {
@@ -112,48 +112,48 @@ describe('no Care suggestion', () => {
       { ...monstera, id: 5, scientific_name: ["Monstera deliciosa 'Albo Variegata'"], watering_general_benchmark: { value: '3', unit: 'days' } },
       { ...monstera, id: 6 },
     ];
-    expect(await lookUp('Monstera deliciosa')).toMatchObject({ summerIntervalDays: 6 });
+    expect(await suggest('Monstera deliciosa')).toMatchObject({ summerIntervalDays: 6 });
 
     perenual.species = [{ ...monstera, id: 7, scientific_name: ['Monstera deliciosa var. borsigiana'] }];
-    expect(await lookUp('Monstera')).toBeNull();
+    expect(await suggest('Monstera')).toBeNull();
   });
 });
 
 describe('when Perenual or Wikipedia fails', () => {
-  it("returns what the other found, and doesn't cache it, so the next lookup tries again", async () => {
+  it("returns what the other found, and doesn't cache it, so the next suggestion tries again", async () => {
     perenual.species = [monstera];
     wikipedia.pages = [monsteraPage];
     perenual.failWith = 429;
 
-    expect(await lookUp('Monstera deliciosa')).toMatchObject({ summerIntervalDays: null, description: monsteraPage.extract });
+    expect(await suggest('Monstera deliciosa')).toMatchObject({ summerIntervalDays: null, description: monsteraPage.extract });
 
     perenual.failWith = null;
-    expect(await lookUp('Monstera deliciosa')).toMatchObject({ summerIntervalDays: 6, description: monsteraPage.extract });
+    expect(await suggest('Monstera deliciosa')).toMatchObject({ summerIntervalDays: 6, description: monsteraPage.extract });
   });
 
   it("throws when nothing was found and a source failed, rather than caching 'no suggestion'", async () => {
     perenual.species = [monstera];
     wikipedia.failWith = 503;
 
-    await expect(lookUp('Plantus imaginarius')).rejects.toMatchObject({ name: 'CareSourceError', source: 'Wikipedia', status: 503 });
+    await expect(suggest('Plantus imaginarius')).rejects.toMatchObject({ name: 'CareSourceError', source: 'Wikipedia', status: 503 });
 
     wikipedia.failWith = null;
     wikipedia.pages = [{ title: 'Plantus imaginarius', extract: 'It was found after all.' }];
-    expect(await lookUp('Plantus imaginarius')).toMatchObject({ description: 'It was found after all.' });
+    expect(await suggest('Plantus imaginarius')).toMatchObject({ description: 'It was found after all.' });
   });
 
   it("doesn't put the Perenual key in its errors when Perenual refuses, fails or can't be reached", async () => {
     wikipedia.failWith = 500;
-    const refused = await lookUp('Monstera deliciosa', 'wrong-key').catch((e: unknown) => e);
+    const refused = await suggest('Monstera deliciosa', 'wrong-key').catch((e: unknown) => e);
 
     perenual.failWith = 500;
-    const failed = await lookUp('Monstera deliciosa').catch((e: unknown) => e);
+    const failed = await suggest('Monstera deliciosa').catch((e: unknown) => e);
 
     // A port nobody listens on any more.
     const closed = await FakePerenual.start();
     const closedUrl = closed.url;
     await closed.stop();
-    const unreachable = await lookUpCareSuggestion('Monstera deliciosa', {
+    const unreachable = await suggestCare('Monstera deliciosa', {
       perenual: { url: closedUrl, apiKey: FakePerenual.apiKey },
       wikipedia: { url: closedUrl },
       db: admin,
@@ -193,7 +193,7 @@ describe('the care-suggestion function', () => {
 describe('the Care suggestion cache', () => {
   it("can't be read or written by Members", async () => {
     perenual.species = [monstera];
-    await lookUp('Monstera deliciosa');
+    await suggest('Monstera deliciosa');
     const { client } = await signInAsNewPerson();
 
     const read = await client.rpc('cached_care_suggestion', { scientific_name: 'Monstera deliciosa' });
@@ -210,20 +210,20 @@ describe('the Care suggestion cache', () => {
 });
 
 describe('a cached "no suggestion"', () => {
-  it('is looked up again after 30 days, in case Perenual or Wikipedia have learnt the Species', async () => {
-    expect(await lookUp('Monstera deliciosa')).toBeNull();
+  it('is asked about again after 30 days, in case Perenual or Wikipedia have learnt the Species', async () => {
+    expect(await suggest('Monstera deliciosa')).toBeNull();
     perenual.species = [monstera];
 
     const later = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-    const lookUpOn = (now: Date) =>
-      lookUpCareSuggestion('Monstera deliciosa', {
+    const suggestOn = (now: Date) =>
+      suggestCare('Monstera deliciosa', {
         perenual: { url: perenual.url, apiKey: FakePerenual.apiKey },
         wikipedia: { url: wikipedia.url },
         db: admin,
         now,
       });
 
-    expect(await lookUpOn(later(29))).toBeNull();
-    expect(await lookUpOn(later(31))).toMatchObject({ summerIntervalDays: 6 });
+    expect(await suggestOn(later(29))).toBeNull();
+    expect(await suggestOn(later(31))).toMatchObject({ summerIntervalDays: 6 });
   });
 });

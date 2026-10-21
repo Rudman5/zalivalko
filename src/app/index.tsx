@@ -162,7 +162,7 @@ export default function AgendaScreen() {
     );
   }
 
-  const season = isInWinter(today, winter) ? t.winterIntervals : t.summerIntervals;
+  const winterInForce = isInWinter(today, winter);
 
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
@@ -177,8 +177,8 @@ export default function AgendaScreen() {
                 {household?.name ?? strings.appName}
               </Text>
             </View>
-            <Text style={[styles.season, { backgroundColor: colors.chip, color: colors.muted }]}>
-              {season}
+            <Text style={[styles.intervalsInForce, { backgroundColor: colors.chip, color: colors.muted }]}>
+              {winterInForce ? t.winterIntervals : t.summerIntervals}
             </Text>
           </View>
           <View style={styles.actions}>
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
   titleBlock: { flexShrink: 1 },
   date: { fontSize: 13 },
   title: { fontSize: 26, fontWeight: '700' },
-  season: { fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99, overflow: 'hidden' },
+  intervalsInForce: { fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99, overflow: 'hidden' },
   actions: { flexDirection: 'row', gap: 16 },
   message: { gap: 12, maxWidth: 520 },
   columns: { flexDirection: 'row', gap: 22, alignItems: 'flex-start' },
