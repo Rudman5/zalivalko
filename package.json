@@ -14,7 +14,7 @@
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local > src/data/database.types.ts",
     "typecheck": "tsc --noEmit",
-    "test": "supabase start && vitest run",
+    "test": "supabase start && node scripts/restart-functions.mjs && vitest run",
     "test:unit": "vitest run --project unit",
     "test:watch": "vitest --project unit",
     "check": "pnpm check:rules && pnpm typecheck && pnpm test:unit",

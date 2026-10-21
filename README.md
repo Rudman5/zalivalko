@@ -39,7 +39,7 @@ pnpm install
 
 Locally, Supabase doesn't send real email. Every sign-in code lands in Mailpit at http://127.0.0.1:54324. Studio (the database UI) is at http://127.0.0.1:54323.
 
-Changes to `supabase/config.toml` or `supabase/templates/`, and new Edge Functions in `supabase/functions/`, need `pnpm db:stop && pnpm db:start`.
+Changes to `supabase/config.toml` or `supabase/templates/` need `pnpm db:stop && pnpm db:start`. Edge Functions can serve stale code: the edge runtime is created with the list of functions and a mount per shared file they import, and a mount keeps the old copy when an editor replaces the file. `pnpm test` runs `scripts/restart-functions.mjs` first, which restarts the edge runtime after any change (and all of Supabase, keeping data, for a new function or newly imported file); run it yourself before trying a function by hand.
 
 ### Several worktrees at once
 
