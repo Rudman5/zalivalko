@@ -10,7 +10,7 @@ export type PlantNetSpecies = {
 /** One candidate in Pl@ntNet's `POST /v2/identify/{project}` answer (the fields Zalivalko reads). */
 export type PlantNetIdentifyResult = {
   score: number;
-  species: PlantNetSpecies & { genus?: unknown; family?: unknown };
+  species: PlantNetSpecies & { genus?: unknown; family?: unknown }; // glossary-ok: Pl@ntNet's botanical family
   images?: { url: { o: string; m: string; s: string }; author: string; license: string }[];
 };
 

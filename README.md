@@ -22,6 +22,8 @@ pnpm install
 | Typecheck | `pnpm typecheck` |
 | All tests (starts Supabase if needed) | `pnpm test` |
 | Watering rules unit tests only / watch | `pnpm test:unit` / `pnpm test:watch` |
+| House rules, typecheck and unit tests (no Docker; the pre-commit hook) | `pnpm check` |
+| `pnpm check`, all tests and generated database types (what CI runs) | `pnpm check:all` |
 | Guided setup of hosted Supabase, Expo, Firebase and the APK | `pnpm install:android` |
 | Deploy migrations, auth settings and Edge Functions to the linked project | `pnpm deploy:supabase` |
 | Build the Android install file (APK, hosted Supabase) | `pnpm build:android` |
@@ -70,6 +72,12 @@ Leaving a Household goes through the `leave-household` Edge Function, because de
 Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list and identify endpoint, `tests/integration/fake-care-sources.ts` for Perenual and Wikipedia, and `send-reminders.test.ts` runs a fake Expo push server.
 
 Screens, notifications and the camera are checked by hand on an Android phone and tablet.
+
+### Checks
+
+`scripts/check-rules.mjs` (`pnpm check:rules`) enforces the house rules a script can check: no `GLOSSARY.md` _Avoid_ words in code (a `glossary-ok: <reason>` comment on the line excuses a genuine false positive), pure Watering rules, migration timestamps and committed migrations left unchanged, and Edge Functions that neither log raw errors nor read request bodies without a limit. Each finding says how to fix it. Committed migrations are those on `CHECK_BASE` (a git ref), else `origin/main`, else `main`. `scripts/check-db-types.mjs` fails when `src/data/database.types.ts` is stale.
+
+`pnpm install` turns on the pre-commit hook in `.githooks/` (it sets `core.hooksPath`), which runs `pnpm check`. `.github/workflows/check.yml` runs `pnpm check:all` on every push and pull request.
 
 ## Reminders
 

@@ -35,7 +35,7 @@ export default function LeaveHouseholdScreen() {
   if (!household) return null;
   return (
     <Screen>
-      <Title>{isLastMember ? t.lastMemberTitle(household.name) : t.title(household.name)}</Title>
+      <Title>{isLastMember ? t.lastMemberTitle(household.name) /* glossary-ok: a dialog title, not a Plant's Name */ : t.title(household.name)}</Title>
       <Body>{isLastMember ? t.lastMemberBody : t.body}</Body>
       {error ? <ErrorText>{error}</ErrorText> : null}
       <Button

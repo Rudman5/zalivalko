@@ -38,3 +38,17 @@ export async function readAtMost(
   }
   return bytes.buffer;
 }
+
+/**
+ * `body` parsed as JSON, or null if it is empty, longer than `limit` bytes, unreadable or not
+ * JSON.
+ */
+export async function readJson(body: ReadableStream<Uint8Array> | null, limit: number): Promise<unknown> {
+  const bytes = await readAtMost(body, limit);
+  if (!bytes || bytes.byteLength === 0) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+}

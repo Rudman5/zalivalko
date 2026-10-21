@@ -154,7 +154,7 @@ export default function RoomsScreen() {
       {error ? <ErrorText>{error}</ErrorText> : null}
 
       <Field
-        label={t.newRoomLabel}
+        label={t.newRoomLabel} // glossary-ok: the field's label, not a Plant's Name
         placeholder={t.newRoomPlaceholder}
         value={newName}
         onChangeText={setNewName}

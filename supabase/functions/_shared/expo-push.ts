@@ -46,7 +46,7 @@ async function sendBatch(push: ExpoPush, messages: readonly { to: string }[]): P
     const body = await response.json();
     return Array.isArray(body?.data) ? body.data : null;
   } catch (e) {
-    console.error(`Expo push couldn't be reached: ${e instanceof Error ? e.message : e}`);
+    console.error(`Expo push couldn't be reached: ${e instanceof Error ? e.message : 'unknown error'}`);
     return null;
   }
 }

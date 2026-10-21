@@ -32,7 +32,7 @@ export function SpeciesName({ species }: { species: Species }) {
 }
 
 /**
- * Picks a Plant's Species from Pl@ntNet's species list: the Member types part of a scientific
+ * Picks a Plant's Species from Pl@ntNet's species list: the Member enters part of a scientific
  * or common name and taps a suggestion. `query` is what they've typed and not yet picked.
  */
 export function SpeciesField({

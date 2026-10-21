@@ -7,7 +7,7 @@ export type Watering = {
   id: string;
   /** When it happened, as an ISO instant. */
   wateredAt: string;
-  /** Who watered. Null if that person's account has since been deleted. */
+  /** Who watered. Null if that person has since been deleted. */
   memberId: string | null;
 };
 

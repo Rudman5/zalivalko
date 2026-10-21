@@ -31,7 +31,7 @@ const MyHouseholdContext = createContext<MyHouseholdState>({
  */
 export function MyHouseholdProvider({ children }: { children: ReactNode }) {
   const { session } = useSession();
-  const userId = session?.user.id ?? null;
+  const personId = session?.user.id ?? null;
   const [state, setState] = useState<Omit<MyHouseholdState, 'refresh'>>({
     displayName: null,
     household: null,
@@ -41,7 +41,7 @@ export function MyHouseholdProvider({ children }: { children: ReactNode }) {
   });
 
   const refresh = useCallback(async () => {
-    if (!userId) {
+    if (!personId) {
       setState({ displayName: null, household: null, members: [], isLoading: false, failed: false });
       return;
     }
@@ -60,7 +60,7 @@ export function MyHouseholdProvider({ children }: { children: ReactNode }) {
     } catch {
       setState((s) => ({ ...s, isLoading: false, failed: true }));
     }
-  }, [userId]);
+  }, [personId]);
 
   useEffect(() => {
     setState({ displayName: null, household: null, members: [], isLoading: true, failed: false });

@@ -81,7 +81,7 @@ describe('no Care suggestion', () => {
     expect(wikipedia.requests).toHaveLength(1);
   });
 
-  it("leaves out the intervals when Perenual has the Species only for paying users or without a benchmark", async () => {
+  it("leaves out the intervals when Perenual has the Species only for paying customers or without a benchmark", async () => {
     perenual.species = [
       { ...monstera, id: 4000 },
       { id: 12, scientific_name: ['Nephrolepis exaltata'] },

@@ -64,7 +64,7 @@ class FakeServer {
 /**
  * A stand-in for Perenual's species search and details. It checks the API key, searches
  * scientific names by substring like the real one, and, like the free tier, keeps the
- * details of species after id 3000 for paying users.
+ * details of species after id 3000 for paying customers.
  */
 export class FakePerenual extends FakeServer {
   static readonly apiKey = 'fake-perenual-key';

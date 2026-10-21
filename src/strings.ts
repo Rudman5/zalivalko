@@ -1,4 +1,4 @@
-// Every user-facing string lives here, so a translation can be added later. English only for v1.
+// Every string shown on screen lives here, so a translation can be added later. English only for v1.
 // No imports here: the send-reminders Edge Function imports this file for the Reminder text.
 export const strings = {
   appName: 'Zalivalko',
@@ -303,7 +303,7 @@ export const strings = {
     reminderStyleDigest: 'Daily digest',
     reminderStylePlantHelp: 'A separate Reminder for each Plant, with Watered and Tomorrow buttons.',
     reminderStyleDigestHelp:
-      'One Reminder listing every Plant that needs water, with a Watered all button. Tap it to open the Agenda.',
+      'One Reminder listing every Plant that needs water, with a Watered all button. Tap it to open the Agenda.', // glossary-ok: a Plant needing water, not the Agenda
     reminderStyleFailed: "Couldn't change the Reminder style. Check your connection and try again.",
   },
   reminders: {
@@ -315,7 +315,7 @@ export const strings = {
         : `${room} · ${due.days === 1 ? '1 day overdue' : `${due.days} days overdue`}`,
     channelName: 'Reminders',
     // The explanation shown before Android's permission prompt.
-    askTitle: 'Get a Reminder when a Plant needs water',
+    askTitle: 'Get a Reminder when a Plant needs water', // glossary-ok: a Plant needing water, not the Agenda
     askBody:
       'Zalivalko can send you a notification at your Reminder time for each Plant that is due. You can change the time in Settings.',
     askAllow: 'Turn on Reminders',
@@ -324,7 +324,7 @@ export const strings = {
     wateredAction: 'Watered',
     tomorrowAction: 'Tomorrow',
     // The daily digest, for Members who chose it, and its button.
-    digestTitle: (count: number) => (count === 1 ? '1 plant needs water' : `${count} plants need water`),
+    digestTitle: (count: number) => (count === 1 ? '1 plant needs water' : `${count} plants need water`), // glossary-ok: a Plant needing water, not the Agenda
     digestBody: (plants: readonly string[]) => plants.join(', '),
     wateredAllAction: 'Watered all',
   },
@@ -332,7 +332,7 @@ export const strings = {
     title: (household: string) => `Leave ${household}?`,
     body: "You'll stop seeing its Plants and getting its Reminders. You can join again later with the invite code.",
     leave: 'Leave Household',
-    lastMemberTitle: (household: string) => `Delete ${household}?`,
+    lastMemberTitle: (household: string) => `Delete ${household}?`, // glossary-ok: a dialog title, not a Plant's Name
     lastMemberBody:
       "You're the last Member. If you leave, the Household and all its Rooms, Plants, photos and Watering history will be deleted for good.",
     deleteAndLeave: 'Delete Household and leave',
@@ -341,9 +341,9 @@ export const strings = {
   },
   rooms: {
     title: 'Rooms',
-    body: 'Rooms group your Plants by where they live. Any Member can add, rename or delete them.',
+    body: 'Rooms group your Plants by where they live. Any Member can add, rename or delete them.', // glossary-ok: the verb
     empty: 'No Rooms yet. Add the first one below.',
-    newRoomLabel: 'New Room',
+    newRoomLabel: 'New Room', // glossary-ok: the field's label, not a Plant's Name
     newRoomPlaceholder: 'Living room',
     add: 'Add Room',
     nameLabel: (name: string) => `New name for ${name}`,

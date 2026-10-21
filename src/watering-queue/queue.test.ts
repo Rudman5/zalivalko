@@ -216,14 +216,14 @@ describe('undoing a tap (Not watered, or the toast’s Undo)', () => {
 });
 
 describe('listeners', () => {
-  it('hear about every change to the pending taps, until they unsubscribe', async () => {
+  it('hear about every change to the pending taps, until they stop listening', async () => {
     const { queue } = setUp();
     const heard: number[] = [];
-    const unsubscribe = queue.subscribe(() => heard.push(queue.pending().length));
+    const stopListening = queue.subscribe(() => heard.push(queue.pending().length));
 
     await queue.water('monstera', 'ana');
     await vi.advanceTimersByTimeAsync(0);
-    unsubscribe();
+    stopListening();
     await queue.water('fern', 'ana');
     await vi.advanceTimersByTimeAsync(0);
 

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createHousehold } from '../../src/data/households.ts';
 import { IdentificationError, identifyPlant } from '../../src/data/identification.ts';
-import { readAtMost } from '../../supabase/functions/_shared/read-at-most.ts';
+import { readAtMost, readJson } from '../../supabase/functions/_shared/read-at-most.ts';
 import { identifySpecies } from '../../supabase/functions/identify/identify.ts';
 import { FakePlantNet, type PlantNetIdentifyResult } from './fake-plantnet.ts';
 import { localSupabase, newAppClient, resetData, signInAsNewPerson } from './helpers.ts';
@@ -37,7 +37,7 @@ const image = (name: string) => ({
 const candidates: PlantNetIdentifyResult[] = [
   {
     score: 0.84,
-    species: { scientificNameWithoutAuthor: 'Monstera deliciosa', commonNames: ['Swiss cheese plant', 'Ceriman'], genus: {}, family: {} },
+    species: { scientificNameWithoutAuthor: 'Monstera deliciosa', commonNames: ['Swiss cheese plant', 'Ceriman'], genus: {}, family: {} }, // glossary-ok: Pl@ntNet's botanical family
     images: [image('monstera1'), image('monstera2')],
   },
   {
@@ -210,6 +210,21 @@ describe("reading the identify function's photo", () => {
     expect(await readAtMost(endless, 10 * 1024)).toBeNull();
     expect(cancelled).toBe(true);
     expect(pulled).toBeLessThan(15);
+  });
+});
+
+// care-suggestion and leave-household read their JSON bodies through readJson.
+describe('reading a JSON request body', () => {
+  const stream = (text: string) => new Blob([text]).stream();
+
+  it('parses a body within the limit', async () => {
+    expect(await readJson(stream('{"deleteHousehold":true}'), 1024)).toEqual({ deleteHousehold: true });
+  });
+
+  it('gives null for a body over the limit, an empty body, or one that is not JSON', async () => {
+    expect(await readJson(stream(`{"scientificName":"${'a'.repeat(2048)}"}`), 1024)).toBeNull();
+    expect(await readJson(null, 1024)).toBeNull();
+    expect(await readJson(stream('not json'), 1024)).toBeNull();
   });
 });
 

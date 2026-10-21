@@ -70,7 +70,7 @@ function run(now: string) {
 }
 
 // Ana and Bor share a flat in Ljubljana and want their Reminders at 19:00 (17:00 UTC in
-// mid October). The Fern was watered on 10 October and needs water every 3 days in summer (6 in winter): due on the
+// mid October). The Fern was watered on 10 October and needs Watering every 3 days in summer (6 in winter): due on the
 // 13th. The Cactus, watered the same day every 30 days, isn't due.
 const dueDayEvening = '2026-10-13T17:30:00Z'; // 19:30 in Ljubljana (UTC+2 in summer time)
 const nextEvening = '2026-10-14T17:30:00Z';
@@ -319,14 +319,14 @@ describe('the send-reminders job for a Member who chose the digest', () => {
     ]);
   });
 
-  it('says so when only one Plant needs water', async () => {
+  it('says so when only one Plant needs water', async () => { // glossary-ok: a Plant needing water, not the Agenda
     const { ana, fern } = await flatWithFernAndBasilDue();
     await setPlantMuted(ana.client, (await admin.from('plants').select('id').eq('name', 'Basil').single()).data!.id, true);
 
     await run(dueDayEvening);
 
     expect(received.find((m) => m.to === 'ExponentPushToken[ana-phone]')).toMatchObject({
-      title: '1 plant needs water',
+      title: '1 plant needs water', // glossary-ok: the Reminder's text
       body: 'Fern',
       data: { type: 'digest', plantIds: [fern.id] },
     });
@@ -343,7 +343,7 @@ describe('the send-reminders job for a Member who chose the digest', () => {
     await waterPlant(bor.client, basil.id);
     await run(nextEvening);
     expect(received.find((m) => m.to === 'ExponentPushToken[ana-phone]')).toMatchObject({
-      title: '1 plant needs water',
+      title: '1 plant needs water', // glossary-ok: the Reminder's text
       body: 'Fern',
     });
   });

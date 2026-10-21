@@ -70,7 +70,7 @@ export async function resetData(): Promise<void> {
   if (householdsError) throw householdsError;
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (error) throw error;
-  for (const user of data.users) await admin.auth.admin.deleteUser(user.id);
+  for (const person of data.users) await admin.auth.admin.deleteUser(person.id);
 }
 
 async function removeAllPhotos(prefix: string): Promise<void> {

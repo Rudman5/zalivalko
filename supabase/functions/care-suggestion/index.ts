@@ -15,9 +15,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 import { bearerToken, json } from '../_shared/http.ts';
+import { readJson } from '../_shared/read-at-most.ts';
 import { DatabaseError, OutsideServiceError, suggestCare } from './suggest.ts';
 
 const MAX_NAME_LENGTH = 200;
+// Room for the name and JSON quoting; a longer body is refused as species_invalid.
+const MAX_BODY_BYTES = 4096;
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -30,7 +33,7 @@ Deno.serve(async (req) => {
   const { data: auth } = token ? await admin.auth.getUser(token) : { data: { user: null } };
   if (!auth.user) return json({ error: 'not_signed_in' }, 401);
 
-  const body = await req.json().catch(() => ({}));
+  const body = (await readJson(req.body, MAX_BODY_BYTES)) as { scientificName?: unknown } | null;
   const scientificName = typeof body?.scientificName === 'string' ? body.scientificName.trim() : '';
   if (!scientificName || scientificName.length > MAX_NAME_LENGTH) return json({ error: 'species_invalid' }, 400);
 

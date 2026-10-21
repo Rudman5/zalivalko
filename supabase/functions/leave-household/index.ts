@@ -12,8 +12,10 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { bearerToken, json } from '../_shared/http.ts';
+import { readJson } from '../_shared/read-at-most.ts';
 
 const PHOTOS_BUCKET = 'plant-photos';
+const MAX_BODY_BYTES = 1024;
 const KNOWN_ERRORS = ['not_in_household', 'household_would_be_deleted'];
 
 const admin = createClient(
@@ -29,14 +31,14 @@ Deno.serve(async (req) => {
   const { data: auth } = token ? await admin.auth.getUser(token) : { data: { user: null } };
   if (!auth.user) return json({ error: 'not_signed_in' }, 401);
 
-  const body = await req.json().catch(() => ({}));
+  const body = (await readJson(req.body, MAX_BODY_BYTES)) as { deleteHousehold?: unknown } | null;
   const { data: deletedHousehold, error } = await admin.rpc('leave_household', {
     member_id: auth.user.id,
     delete_household: body?.deleteHousehold === true,
   });
   if (error) {
     if (KNOWN_ERRORS.includes(error.message)) return json({ error: error.message }, 400);
-    console.error('leave_household failed', error);
+    console.error(`leave_household failed: ${error.message}`);
     return json({ error: 'internal' }, 500);
   }
 
@@ -45,7 +47,8 @@ Deno.serve(async (req) => {
     try {
       await removeFolder(admin, `${deletedHousehold}`);
     } catch (e) {
-      console.error(`Couldn't remove photos of deleted Household ${deletedHousehold}`, e);
+      const reason = e instanceof Error ? e.message : 'unknown error';
+      console.error(`Couldn't remove photos of deleted Household ${deletedHousehold}: ${reason}`);
     }
   }
   return json({ householdDeleted: deletedHousehold !== null });
