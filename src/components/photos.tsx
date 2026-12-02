@@ -1,9 +1,9 @@
-import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 
+import { downloadPhoto, readFileBytes } from '@/components/photo-files';
 import { PlantThumb } from '@/components/plants';
 import { Body, Row, TextButton } from '@/components/ui';
 import { photoUrls, type Photo } from '@/data/plants';
@@ -33,7 +33,7 @@ export async function readPhoto(picked: PickedPhoto): Promise<Photo> {
     context.resize(image.width >= image.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
   }
   const saved = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
-  return { bytes: await new File(saved.uri).arrayBuffer(), contentType: 'image/jpeg' };
+  return { bytes: await readFileBytes(saved.uri), contentType: 'image/jpeg' };
 }
 
 /**
@@ -43,9 +43,7 @@ export async function readPhoto(picked: PickedPhoto): Promise<Photo> {
 export async function downloadPlantPhoto(photoPath: string): Promise<PickedPhoto> {
   const url = (await photoUrls(supabase, [photoPath]))[photoPath];
   if (!url) throw new Error('photo_not_found');
-  const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  const file = await File.downloadFileAsync(url, new File(Paths.cache, `plant-photo-${unique}.jpg`));
-  return { uri: file.uri };
+  return { uri: await downloadPhoto(url) };
 }
 
 /** Short-lived URLs for showing photos, by photo path. Refetched when the paths change. */

@@ -23,9 +23,13 @@ import { isWateredPush } from './watered-push';
 // Reminders on this device: the notification permission, the push token registered against the
 // Member, keeping their time zone current, and opening a Plant (or, for a digest, the Agenda)
 // when its Reminder is tapped.
-// Push needs a development build (not Expo Go) with FCM credentials; see README.
+// Push needs a development build (not Expo Go) with FCM credentials; see README. The website
+// uses reminders.web.ts instead, with the same interface.
 
 export { REMINDERS_CHANNEL_ID };
+
+/** Whether this device can get Reminders. The website can't yet (reminders.web.ts). */
+export const remindersOnThisDevice: boolean = true;
 const TOKEN_KEY = 'zalivalko.pushToken';
 const ASK_DISMISSED_KEY = 'zalivalko.remindersAskDismissed';
 

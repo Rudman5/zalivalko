@@ -35,6 +35,10 @@ pnpm install
 
 `pnpm dev`, then scan the QR code with the development build installed (`pnpm build:android:dev`; `pnpm start --go` targets Expo Go instead, without push). The phone must be on the same Wi-Fi as this computer. `pnpm env:local` writes `.env.local` with the computer's LAN address, because `127.0.0.1` on the phone is the phone itself. For an Android emulator, run `SUPABASE_HOST=10.0.2.2 pnpm env:local` and restart Metro with `pnpm start --clear`.
 
+### Running the app in a browser
+
+`pnpm dev`, then press `w` (or open http://localhost:8081) to open the website, built from the same code. Where a native API has no web version, a `.web.ts` file beside the module keeps its interface (`src/notifications/reminders.web.ts`, `reminder-action-task.web.ts`, `src/components/photo-files.web.ts`). The session and the offline Watering queue are kept in the browser's storage through AsyncStorage. Reminders aren't on the website yet: the Reminder card, the Reminder settings and Mute are hidden there.
+
 ### Reading sign-in codes
 
 Locally, Supabase doesn't send real email. Every sign-in code lands in Mailpit at http://127.0.0.1:54324. Studio (the database UI) is at http://127.0.0.1:54323.
