@@ -10,3 +10,4 @@ Gotchas found while building Zalivalko v1 (October 2026: Expo SDK 58, Supabase C
 - [05-notifications.md](05-notifications.md): action buttons, headless tasks, data pushes, Expo push, pg_cron.
 - [06-storage-photos.md](06-storage-photos.md): Household-scoped Storage policies, uploading from React Native, deleting.
 - [07-realtime.md](07-realtime.md): postgres_changes with RLS, and where it leaks or misses.
+- [08-web-push.md](08-web-push.md): VAPID and aes128gcm with Web Crypto only, push service answers, the endpoint allowlist, Vitest in nested worktrees.
