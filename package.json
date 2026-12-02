@@ -2,6 +2,7 @@
   "name": "zalivalko",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@9.15.0",
   "main": "index.ts",
   "scripts": {
     "dev": "supabase start && node scripts/write-env-local.mjs && expo start --clear",
