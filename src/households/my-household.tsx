@@ -32,7 +32,12 @@ const MyHouseholdContext = createContext<MyHouseholdState>({
 export function MyHouseholdProvider({ children }: { children: ReactNode }) {
   const { session } = useSession();
   const personId = session?.user.id ?? null;
-  const [state, setState] = useState<Omit<MyHouseholdState, 'refresh'>>({
+  // Whose Household `state` is: until it is the signed-in person's, it is still loading. Without
+  // this, the first render after signing in (or restoring the session on start) would briefly
+  // show the signed-out person's empty state, and the screen opened (e.g. on a reload) would be
+  // swapped for one that is allowed without a Household.
+  const [state, setState] = useState<Omit<MyHouseholdState, 'refresh'> & { personId: string | null }>({
+    personId: null,
     displayName: null,
     household: null,
     members: [],
@@ -42,7 +47,7 @@ export function MyHouseholdProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!personId) {
-      setState({ displayName: null, household: null, members: [], isLoading: false, failed: false });
+      setState({ personId, displayName: null, household: null, members: [], isLoading: false, failed: false });
       return;
     }
     try {
@@ -51,6 +56,7 @@ export function MyHouseholdProvider({ children }: { children: ReactNode }) {
         getMyHousehold(supabase),
       ]);
       setState({
+        personId,
         displayName,
         household: mine?.household ?? null,
         members: mine?.members ?? [],
@@ -58,17 +64,19 @@ export function MyHouseholdProvider({ children }: { children: ReactNode }) {
         failed: false,
       });
     } catch {
-      setState((s) => ({ ...s, isLoading: false, failed: true }));
+      setState((s) => ({ ...s, personId, isLoading: false, failed: true }));
     }
   }, [personId]);
 
   useEffect(() => {
-    setState({ displayName: null, household: null, members: [], isLoading: true, failed: false });
+    setState({ personId: null, displayName: null, household: null, members: [], isLoading: true, failed: false });
     refresh();
   }, [refresh]);
 
+  const { personId: loadedFor, ...loaded } = state;
+  const isLoading = loaded.isLoading || loadedFor !== personId;
   return (
-    <MyHouseholdContext.Provider value={{ ...state, refresh }}>{children}</MyHouseholdContext.Provider>
+    <MyHouseholdContext.Provider value={{ ...loaded, isLoading, refresh }}>{children}</MyHouseholdContext.Provider>
   );
 }
 
