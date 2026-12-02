@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createHousehold, joinHousehold } from '../../src/data/households.ts';
+import { createHousehold, joinHousehold, leaveHousehold } from '../../src/data/households.ts';
 import {
   getMyReminderSettings,
   getMyReminderStyle,
   listMyDevices,
   registerDevice,
+  registerWebDevice,
   ReminderError,
   setMyReminderSettings,
   setMyReminderStyle,
@@ -123,5 +124,112 @@ describe('registering a device for Reminders', () => {
     await expect(
       registerDevice(loner.client, { token: 'ExponentPushToken[loner]', platform: 'android' }),
     ).rejects.toEqual(new ReminderError('not_in_household'));
+  });
+});
+
+describe('registering a browser for Reminders', () => {
+  // A browser's push subscription, as PushSubscription.toJSON() gives it. Real endpoints run
+  // to several hundred characters.
+  function subscription(id: string) {
+    return {
+      endpoint: `https://web.push.apple.com/${id}${'x'.repeat(600)}`,
+      keys: {
+        p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+        auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+      },
+    };
+  }
+
+  it('lets a Member register a browser, see only their own, and remove it on signing out', async () => {
+    const { ana, bor } = await flatWithTwoMembers();
+    const anasIphone = subscription('ana');
+    await registerWebDevice(ana.client, anasIphone);
+    await registerWebDevice(bor.client, subscription('bor'));
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana]', platform: 'android' });
+
+    expect(await listMyDevices(ana.client)).toEqual([
+      { token: anasIphone.endpoint, platform: 'web' },
+      { token: 'ExponentPushToken[ana]', platform: 'android' },
+    ]);
+    // Removing someone else's browser does nothing.
+    await unregisterDevice(ana.client, subscription('bor').endpoint);
+    expect(await listMyDevices(bor.client)).toHaveLength(1);
+
+    await unregisterDevice(ana.client, anasIphone.endpoint);
+    expect(await listMyDevices(ana.client)).toEqual([{ token: 'ExponentPushToken[ana]', platform: 'android' }]);
+  });
+
+  it('moves a browser to whoever registers it next', async () => {
+    const { ana, bor } = await flatWithTwoMembers();
+    await registerWebDevice(ana.client, subscription('shared'));
+
+    await registerWebDevice(bor.client, subscription('shared'));
+
+    expect(await listMyDevices(ana.client)).toEqual([]);
+    expect(await listMyDevices(bor.client)).toEqual([{ token: subscription('shared').endpoint, platform: 'web' }]);
+  });
+
+  it('is refused for a person who is not in a Household', async () => {
+    const loner = await signInAsNewPerson();
+    await expect(registerWebDevice(loner.client, subscription('loner'))).rejects.toEqual(
+      new ReminderError('not_in_household'),
+    );
+  });
+
+  it('refuses something that is not a browser push subscription', async () => {
+    const { ana } = await flatWithTwoMembers();
+    const good = subscription('ana');
+    for (const bad of [
+      { ...good, endpoint: 'http://web.push.apple.com/ana' },
+      { ...good, endpoint: `https://web.push.apple.com/${'x'.repeat(3000)}` },
+      { ...good, keys: { ...good.keys, p256dh: 'not a key' } },
+      { ...good, keys: { ...good.keys, auth: '' } },
+    ]) {
+      await expect(registerWebDevice(ana.client, bad)).rejects.toEqual(new ReminderError('subscription_invalid'));
+    }
+    expect(await listMyDevices(ana.client)).toEqual([]);
+  });
+
+  it('accepts only the browsers’ own push services, so Reminders are never posted anywhere else', async () => {
+    const { ana } = await flatWithTwoMembers();
+    const { keys } = subscription('ana');
+    for (const endpoint of [
+      'https://fcm.googleapis.com/fcm/send/abc',
+      'https://web.push.apple.com/QGx1',
+      'https://updates.push.services.mozilla.com/wpush/v2/gAAA',
+      'https://wns2-par02p.notify.windows.com/w/?token=BQYA',
+    ]) {
+      await registerWebDevice(ana.client, { endpoint, keys });
+    }
+    expect(await listMyDevices(ana.client)).toHaveLength(4);
+
+    for (const endpoint of [
+      'https://attacker.example/push',
+      'https://127.0.0.1/push',
+      'https://[::1]/push',
+      'https://kong:8000/rest/v1/',
+      'https://fcm.googleapis.com:8443/fcm/send/abc',
+      'https://me@fcm.googleapis.com/fcm/send/abc',
+      'https://evilfcm.googleapis.com/fcm/send/abc',
+      'https://fcm.googleapis.com.evil.com/fcm/send/abc',
+      'https://evilfcm.googleapis.com.attacker.com/x',
+      'https://push.apple.com/x',
+    ]) {
+      await expect(registerWebDevice(ana.client, { endpoint, keys }), endpoint).rejects.toEqual(
+        new ReminderError('subscription_invalid'),
+      );
+    }
+    expect(await listMyDevices(ana.client)).toHaveLength(4);
+  });
+
+  it('forgets the Member’s browsers when they leave the Household', async () => {
+    const { ana, bor } = await flatWithTwoMembers();
+    await registerWebDevice(bor.client, subscription('bor'));
+    await registerWebDevice(ana.client, subscription('ana'));
+
+    await leaveHousehold(bor.client);
+
+    expect(await listMyDevices(bor.client)).toEqual([]);
+    expect(await listMyDevices(ana.client)).toHaveLength(1);
   });
 });

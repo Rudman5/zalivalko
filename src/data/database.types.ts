@@ -39,14 +39,14 @@ export type Database = {
                   ]
                 },"devices": {
                   Row: {
-                    "member_id": string,"platform": string,"token": string,"updated_at": string
+                    "auth": string | null,"member_id": string,"p256dh": string | null,"platform": string,"token": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "member_id": string,"platform": string,"token": string,"updated_at"?: string
+                    "auth"?: string | null,"member_id": string,"p256dh"?: string | null,"platform": string,"token": string,"updated_at"?: string
                   }
                   Update: {
-                    "member_id"?: string,"platform"?: string,"token"?: string,"updated_at"?: string
+                    "auth"?: string | null,"member_id"?: string,"p256dh"?: string | null,"platform"?: string,"token"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -372,6 +372,9 @@ isOneToOne: false
       } },
 "register_device":
 { Args: { "platform": string,"token": string }; Returns: undefined
+                           },
+"register_web_device":
+{ Args: { "auth": string,"endpoint": string,"p256dh": string }; Returns: undefined
                            },
 "release_reminders":
 { Args: { "reminders": Json }; Returns: undefined

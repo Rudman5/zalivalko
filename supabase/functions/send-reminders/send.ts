@@ -1,12 +1,14 @@
-// Sends the Reminders due now through Expo push.
+// Sends the Reminders due now: to Android devices through Expo push, to browsers through Web
+// Push.
 //
 // Only relative imports, so the Edge Function (Deno) and the integration tests (Node, against
-// a fake Expo push server) run the same code.
+// a fake Expo push server and a fake Web Push service) run the same code.
 //
 // The Watering rules' Reminder plan decides what to send, leaving out Members who paused their
 // Reminders and the Plants each Member Muted. Each Reminder is first claimed in
 // reminders_sent (Member, Plant, Member's day), so overlapping runs never send it twice; a
-// claim whose push reached none of the Member's devices is released, so the next run retries.
+// claim whose push reached none of the Member's devices, of either kind, is released, so the
+// next run retries. A device its push service says is gone is forgotten.
 // A Member who chose the digest gets one notification a day listing their due Plants, each
 // claimed on its own the same way, with the Watered all button.
 import {
@@ -18,7 +20,7 @@ import {
 } from '../../../src/notifications/payloads.ts';
 import { strings } from '../../../src/strings.ts';
 import { call, type RpcDatabase } from '../_shared/database.ts';
-import { deviceGone, type ExpoPush, sendPushes } from '../_shared/expo-push.ts';
+import { deliver, type PushDevice, type Pushes } from '../_shared/push-devices.ts';
 import {
   reminderPlan,
   type Reminder,
@@ -41,14 +43,14 @@ export type RemindersDatabase = RpcDatabase<
 
 export type SendOptions = {
   db: RemindersDatabase;
-  push: ExpoPush;
+  push: Pushes;
   /** The current instant (ISO). */
   now: string;
 };
 
 /**
- * A Reminder as pushed to a device. Its data (see payloads.ts) names the Plants, so a Watering
- * elsewhere can find and clear it, and the Member's day it was sent for.
+ * A Reminder as pushed to an Expo device. Its data (see payloads.ts) names the Plants, so a
+ * Watering elsewhere can find and clear it, and the Member's day it was sent for.
  */
 export type PushMessage = {
   to: string;
@@ -62,7 +64,13 @@ export type PushMessage = {
 };
 
 type Plant = ReminderPlant & { name: string; roomName: string };
-type Member = ReminderMember & { devices: string[] };
+/**
+ * A Reminder as pushed to a browser, JSON in the Web Push message: what to show, and the same
+ * data as on Expo devices.
+ */
+export type WebPushPayload = Pick<PushMessage, 'title' | 'body' | 'data'>;
+
+type Member = ReminderMember & { devices: PushDevice[] | null };
 type HouseholdState = {
   household_id: string;
   winter: Winter;
@@ -83,10 +91,10 @@ export async function sendReminders({ db, push, now }: SendOptions): Promise<{ s
     (s) => s.member_id,
   );
 
-  const planned: { reminder: Reminder<Plant>; devices: string[] }[] = [];
+  const planned: { reminder: Reminder<Plant>; devices: PushDevice[] }[] = [];
   for (const state of households) {
     const plants = state.plants.filter((p): p is Plant => p.lastWateredAt !== null);
-    const devices = new Map(state.members.map((m) => [m.id, m.devices]));
+    const devices = new Map(state.members.map((m) => [m.id, m.devices ?? []]));
     const members = state.members.map((m) => ({
       ...m,
       paused: mutes.get(m.id)?.paused ?? false,
@@ -113,18 +121,18 @@ export async function sendReminders({ db, push, now }: SendOptions): Promise<{ s
     .filter((p) => !toSend.includes(p))
     .flatMap((p) => toKeys(p.reminder))
     .filter((k) => claimed.has(keyString(k)));
-  const messages = toSend.flatMap(({ reminder, devices }, index) =>
-    devices.map((to) => ({ index, message: toMessage(reminder, to) })),
-  );
+  const deliveries = toSend.flatMap(({ reminder, devices }, index) => {
+    const expo = toMessage(reminder);
+    const web: WebPushPayload = { title: expo.title, body: expo.body, data: expo.data };
+    return devices.map((device) => ({ index, device, expo, web }));
+  });
 
   const delivered = new Set<number>();
   const gone: string[] = [];
-  const tickets = await sendPushes(push, messages.map((m) => m.message));
-  messages.forEach(({ index, message }, i) => {
-    const ticket = tickets[i];
-    if (ticket?.status === 'ok') delivered.add(index);
-    else if (deviceGone(ticket)) gone.push(message.to);
-    else if (ticket) console.error(`Expo refused a Reminder: ${ticket.message}`);
+  const outcomes = await deliver(push, deliveries);
+  deliveries.forEach(({ index, device }, i) => {
+    if (outcomes[i] === 'delivered') delivered.add(index);
+    else if (outcomes[i] === 'gone') gone.push(device.token);
   });
 
   if (gone.length > 0) await call(db, 'forget_devices', { tokens: gone });
@@ -145,10 +153,9 @@ function keyString(k: Key): string {
   return `${k.memberId}/${k.plantId}/${k.day}`;
 }
 
-function toMessage(reminder: Reminder<Plant>, to: string): PushMessage {
+function toMessage(reminder: Reminder<Plant>): Omit<PushMessage, 'to'> {
   if (reminder.kind === 'digest') {
     return {
-      to,
       title: strings.reminders.digestTitle(reminder.plants.length),
       body: strings.reminders.digestBody(reminder.plants.map((p) => p.plant.name)),
       data: {
@@ -164,7 +171,6 @@ function toMessage(reminder: Reminder<Plant>, to: string): PushMessage {
     };
   }
   return {
-    to,
     title: strings.reminders.title(reminder.plant.name),
     body: strings.reminders.body(reminder.plant.roomName, reminder.status),
     data: { type: 'reminder', plantId: reminder.plant.id, day: reminder.day },
