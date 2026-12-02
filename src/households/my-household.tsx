@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { useSession } from '@/auth/session';
 import { getMyDisplayName, getMyHousehold, type Household, type Member } from '@/data/households';
 import { supabase } from '@/lib/supabase';
+import { offlineAgenda } from '@/offline-agenda/app';
 
 type MyHouseholdState = {
   /** The signed-in person's display name, or null until they choose one. */
@@ -50,6 +51,8 @@ export function MyHouseholdProvider({ children }: { children: ReactNode }) {
         getMyDisplayName(supabase),
         getMyHousehold(supabase),
       ]);
+      // Left (here or on another device), or was removed: their last known Agenda goes too.
+      if (!mine) void offlineAgenda.clear().catch(() => {});
       setState({
         displayName,
         household: mine?.household ?? null,
