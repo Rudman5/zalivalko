@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSession } from '@/auth/session';
+import { showDialog } from '@/components/dialog';
 import { useColors } from '@/components/ui';
 import type { Member } from '@/data/households';
 import { undoWatering, WateringError, type Watering } from '@/data/waterings';
@@ -43,7 +44,7 @@ export function useWateringActions(afterChange: (plantId: string) => Promise<voi
       setToast({ plantId: plant.id, plantName: plant.name, wateringId: watering.id });
       await afterChange(plant.id);
     } catch {
-      Alert.alert(t.failed);
+      showDialog({ title: t.failed });
     } finally {
       setBusyPlantId(null);
     }
@@ -59,7 +60,7 @@ export function useWateringActions(afterChange: (plantId: string) => Promise<voi
       // Someone else undid it or watered since: show them what the Plant looks like now.
       const stale =
         e instanceof WateringError && (e.reason === 'watering_not_found' || e.reason === 'not_latest_watering');
-      Alert.alert(stale ? t.alreadyUndone : t.undoFailed);
+      showDialog({ title: stale ? t.alreadyUndone : t.undoFailed });
     }
     try {
       await afterChange(plantId);

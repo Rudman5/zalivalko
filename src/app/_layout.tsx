@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
 import { SessionProvider, useSession } from '@/auth/session';
+import { DialogHost } from '@/components/dialog';
 import { InstallGuide } from '@/components/install-guide';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { MyHouseholdProvider, useMyHousehold } from '@/households/my-household';
@@ -22,6 +23,7 @@ export default function RootLayout() {
       <MyHouseholdProvider>
         <StatusBar style="auto" />
         <Routes />
+        <DialogHost />
       </MyHouseholdProvider>
     </SessionProvider>
   );

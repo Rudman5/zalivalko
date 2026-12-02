@@ -375,6 +375,9 @@ export const strings = {
     retry: 'Try again',
     back: 'Back',
   },
+  dialog: {
+    ok: 'OK',
+  },
   householdErrors: {
     alreadyInHousehold: 'You already belong to a Household.',
     loadFailed: "Couldn't load your Household. Check your connection and try again.",

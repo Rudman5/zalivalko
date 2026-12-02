@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { WikipediaCredit } from '@/components/care-suggestion';
+import { showDialog } from '@/components/dialog';
 import { useLiveData } from '@/components/live';
 import { MutePlant } from '@/components/mutes';
 import { usePhotoUrls } from '@/components/photos';
@@ -68,17 +69,25 @@ export default function PlantScreen() {
   function confirmUndo(plantId: string, watering: Watering) {
     const who = wateredByName(members, watering.memberId);
     const when = wateredAgo(watering);
-    Alert.alert(t.confirmUndoTitle, t.confirmUndoBody(who, when), [
-      { text: t.cancel, style: 'cancel' },
-      { text: t.confirmUndo, style: 'destructive', onPress: () => undo(plantId, watering.id) },
-    ]);
+    showDialog({
+      title: t.confirmUndoTitle,
+      message: t.confirmUndoBody(who, when),
+      buttons: [
+        { text: t.cancel, style: 'cancel' },
+        { text: t.confirmUndo, style: 'destructive', onPress: () => undo(plantId, watering.id) },
+      ],
+    });
   }
 
   function confirmDelete(plant: Plant) {
-    Alert.alert(t.confirmDeleteTitle(plant.name), t.confirmDeleteBody, [
-      { text: t.cancel, style: 'cancel' },
-      { text: t.delete, style: 'destructive', onPress: () => remove(plant) },
-    ]);
+    showDialog({
+      title: t.confirmDeleteTitle(plant.name),
+      message: t.confirmDeleteBody,
+      buttons: [
+        { text: t.cancel, style: 'cancel' },
+        { text: t.delete, style: 'destructive', onPress: () => remove(plant) },
+      ],
+    });
   }
 
   async function remove(plant: Plant) {
@@ -90,7 +99,7 @@ export default function PlantScreen() {
       setDeleting(false);
       // Already deleted by someone else: the Member got what they wanted.
       if (e instanceof PlantError && e.reason === 'plant_not_found') return router.back();
-      Alert.alert(strings.householdErrors.network);
+      showDialog({ title: strings.householdErrors.network });
     }
   }
 
