@@ -17,10 +17,10 @@ import { listWaterings, type Watering } from '@/data/waterings';
 import { useMyHousehold } from '@/households/my-household';
 import { dayHere, formatDay, today } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
-import { remindersOnThisDevice } from '@/notifications/reminders';
 import { strings } from '@/strings';
 import { withPending, withPendingHistory } from '@/watering-queue/pending';
 import { DEFAULT_WINTER, dueDate, dueStatus } from '@/watering-rules';
+import { thisDeviceGets } from '@/web-app/this-device';
 
 const t = strings.plant;
 
@@ -185,7 +185,7 @@ export default function PlantScreen() {
         ) : (
           <Button title={strings.watering.watered} busy={busy} onPress={() => water(plant)} />
         )}
-        {remindersOnThisDevice ? <MutePlant plantId={plant.id} plantName={plant.name} /> : null}
+        {thisDeviceGets === 'reminders' ? <MutePlant plantId={plant.id} plantName={plant.name} /> : null}
         {history.length > 0 ? (
           <Card>
             <Heading>{t.history}</Heading>

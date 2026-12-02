@@ -4,15 +4,19 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
 import { SessionProvider, useSession } from '@/auth/session';
+import { InstallGuide } from '@/components/install-guide';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { MyHouseholdProvider, useMyHousehold } from '@/households/my-household';
 import { useReminderRegistration } from '@/notifications/reminders';
 import { offlineAgenda } from '@/offline-agenda/app';
 import { strings } from '@/strings';
+import { thisDeviceGets } from '@/web-app/this-device';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  // iPhone Safari: only the guide to the Home Screen, never a sign-in that wouldn't carry over.
+  if (thisDeviceGets === 'install guide') return <InstallGuide />;
   return (
     <SessionProvider>
       <MyHouseholdProvider>
