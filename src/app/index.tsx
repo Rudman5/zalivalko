@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useSession } from '@/auth/session';
 import { useLiveData } from '@/components/live';
 import { PlantPhoto, usePhotoUrls } from '@/components/photos';
 import { Chips } from '@/components/plants';
@@ -24,6 +26,7 @@ import { useMyHousehold } from '@/households/my-household';
 import { dayHere, formatDay, today as todayHere } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { useOpenPlantFromReminder } from '@/notifications/reminders';
+import { offlineAgenda, type AgendaData } from '@/offline-agenda/app';
 import { strings } from '@/strings';
 import { withPending } from '@/watering-queue/pending';
 import {
@@ -40,6 +43,8 @@ import {
 
 const t = strings.agenda;
 const ALL = 'all';
+/** How often to try loading again while the last known Agenda is shown. */
+const RETRY_OFFLINE_MS = 15_000;
 
 // Wide enough for the three Agenda columns (tablets, and phones in landscape).
 const COLUMNS_FROM_WIDTH = 720;
@@ -67,24 +72,55 @@ function toAgendaRow(plant: Plant, rooms: Map<string, string>, today: string, wi
 export default function AgendaScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
+  const { session } = useSession();
+  const memberId = session?.user.id ?? null;
   const { household, members, refresh: refreshHousehold } = useMyHousehold();
-  const [data, setData] = useState<{ plants: Plant[]; rooms: Room[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ plants: Plant[]; rooms: Room[] } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** What this device last loaded, read when loading fails (e.g. no signal). */
+  const [lastKnown, setLastKnown] = useState<AgendaData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [roomFilter, setRoomFilter] = useState<string>(ALL);
+  // Loaded on this visit, else the last known Agenda once loading has failed.
+  const data = loaded ?? (loadFailed ? lastKnown : null);
   const photoUrls = usePhotoUrls((data?.plants ?? []).map((p) => p.photoPath));
 
   const reload = useCallback(async () => {
-    // Members who joined since can have watered: pick up their names.
+    // Members who joined since can have watered: pick up their names. Offline, this is how
+    // the Household comes back when the app was opened without a signal.
     refreshHousehold();
     try {
       const [plants, rooms] = await Promise.all([listPlants(supabase), listRooms(supabase)]);
-      setData({ plants, rooms });
+      setLoaded({ plants, rooms });
       setLoadFailed(false);
     } catch {
+      if (memberId) setLastKnown(await offlineAgenda.read(memberId).catch(() => null));
       setLoadFailed(true);
     }
-  }, [refreshHousehold]);
+  }, [refreshHousehold, memberId]);
+
+  // Keep what was loaded, to show next time there's no signal.
+  useEffect(() => {
+    if (!loaded || !household || !memberId) return;
+    const { plants, rooms } = loaded;
+    void offlineAgenda
+      .save(memberId, { householdName: household.name, winter: household.winter, plants, rooms })
+      .catch(() => {});
+  }, [loaded, household, memberId]);
+
+  // Without a signal, keep trying, and try again when the app comes back to the foreground,
+  // so the Agenda reloads (and the note goes) once the connection returns.
+  useEffect(() => {
+    if (!loadFailed) return;
+    const timer = setInterval(() => void reload(), RETRY_OFFLINE_MS);
+    const listening = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void reload();
+    });
+    return () => {
+      clearInterval(timer);
+      listening.remove();
+    };
+  }, [loadFailed, reload]);
 
   const { busyPlantId, water, undo, toast } = useWateringActions(reload);
   useOpenPlantFromReminder();
@@ -105,7 +141,7 @@ export default function AgendaScreen() {
   }
 
   const today = todayHere();
-  const winter = household?.winter ?? DEFAULT_WINTER;
+  const winter = household?.winter ?? lastKnown?.winter ?? DEFAULT_WINTER;
   const rooms = data?.rooms ?? [];
   // A Room that was deleted since can't stay selected.
   const filter = rooms.some((r) => r.id === roomFilter) ? roomFilter : ALL;
@@ -174,7 +210,7 @@ export default function AgendaScreen() {
             <View style={styles.titleBlock}>
               <Text style={[styles.date, { color: colors.muted }]}>{formatDay(today)}</Text>
               <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
-                {household?.name ?? strings.appName}
+                {household?.name ?? lastKnown?.householdName ?? strings.appName}
               </Text>
             </View>
             <Text style={[styles.intervalsInForce, { backgroundColor: colors.chip, color: colors.muted }]}>
@@ -185,6 +221,8 @@ export default function AgendaScreen() {
             <TextButton title={strings.household.rooms} onPress={() => router.push('/rooms')} />
             <TextButton title={strings.household.settings} onPress={() => router.push('/settings')} />
           </View>
+
+          {loadFailed && data !== null ? <Body muted>{t.lastKnown}</Body> : null}
 
           {loadFailed && data === null ? (
             <View style={styles.message}>

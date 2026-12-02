@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 import { supabase } from '@/lib/supabase';
 import { unregisterThisDevice } from '@/notifications/reminders';
+import { offlineAgenda } from '@/offline-agenda/app';
 
 type SessionState = { session: Session | null; isLoading: boolean };
 
@@ -38,4 +39,6 @@ export async function signOutThisDevice(): Promise<void> {
   // the next person signs in here and takes it over.
   await unregisterThisDevice().catch(() => {});
   await supabase.auth.signOut({ scope: 'local' });
+  // After the session is gone, so the Agenda can't save it again meanwhile.
+  await offlineAgenda.clear().catch(() => {});
 }

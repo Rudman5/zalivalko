@@ -40,7 +40,7 @@ function nameOf(member: Member): string {
 
 export default function SettingsScreen() {
   const { session } = useSession();
-  const { displayName, household, members, refresh } = useMyHousehold();
+  const { displayName, household, members, failed, refresh } = useMyHousehold();
   const [signingOut, setSigningOut] = useState(false);
   const me = session?.user.id;
   const iAmCreator = household !== null && household.creatorId === me;
@@ -57,6 +57,15 @@ export default function SettingsScreen() {
     await signOutThisDevice();
   }
 
+  // Opened without a signal (the Agenda shows the last known one): the usual offline error.
+  if (!household && failed) {
+    return (
+      <Screen>
+        <ErrorText>{strings.householdErrors.loadFailed}</ErrorText>
+        <Button title={strings.householdErrors.retry} onPress={refresh} />
+      </Screen>
+    );
+  }
   if (!household) return null;
   return (
     <Screen>

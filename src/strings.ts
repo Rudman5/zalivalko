@@ -81,6 +81,7 @@ export const strings = {
     addRooms: 'Add Rooms',
     noPlants: 'No Plants yet. Add the first one.',
     loadFailed: "Couldn't load the Plants. Check your connection and try again.",
+    lastKnown: 'Showing the last known Agenda. It may be out of date until the connection returns.',
     retry: 'Try again',
   },
   watering: {
