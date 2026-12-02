@@ -15,7 +15,8 @@ export type ReminderErrorReason =
   | 'not_in_household'
   | 'time_zone_invalid'
   | 'plant_not_found'
-  | 'reminder_style_invalid';
+  | 'reminder_style_invalid'
+  | 'subscription_invalid';
 
 export class ReminderError extends Error {
   constructor(readonly reason: ReminderErrorReason) {
@@ -25,7 +26,13 @@ export class ReminderError extends Error {
 }
 
 function fail(error: { message: string }): never {
-  for (const reason of ['not_in_household', 'time_zone_invalid', 'plant_not_found', 'reminder_style_invalid'] as const) {
+  for (const reason of [
+    'not_in_household',
+    'time_zone_invalid',
+    'plant_not_found',
+    'reminder_style_invalid',
+    'subscription_invalid',
+  ] as const) {
     if (error.message === reason) throw new ReminderError(reason);
   }
   throw new Error(error.message);
@@ -77,7 +84,14 @@ export async function setMyReminderStyle(client: Client, style: ReminderStyle): 
   if (error) fail(error);
 }
 
+/** An Expo device, by its push token. */
 export type Device = { token: string; platform: 'android' | 'ios' };
+
+/** A registered device. A browser's token is its push subscription's endpoint. */
+export type RegisteredDevice = { token: string; platform: 'android' | 'ios' | 'web' };
+
+/** A browser's push subscription, as `PushSubscription.toJSON()` gives it. */
+export type WebPushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 
 /**
  * Registers this device's Expo push token so the signed-in Member's Reminders reach it. If
@@ -88,17 +102,30 @@ export async function registerDevice(client: Client, device: Device): Promise<vo
   if (error) fail(error);
 }
 
-/** Stops Reminders reaching this device, e.g. when signing out. */
+/**
+ * Registers this browser's push subscription so the signed-in Member's Reminders reach it
+ * through Web Push. As with `registerDevice`, it moves to whoever registers it last.
+ */
+export async function registerWebDevice(client: Client, subscription: WebPushSubscription): Promise<void> {
+  const { error } = await client.rpc('register_web_device', {
+    endpoint: subscription.endpoint,
+    p256dh: subscription.keys.p256dh,
+    auth: subscription.keys.auth,
+  });
+  if (error) fail(error);
+}
+
+/** Stops Reminders reaching this device (an Expo token or a browser's endpoint), e.g. when signing out. */
 export async function unregisterDevice(client: Client, token: string): Promise<void> {
   const { error } = await client.from('devices').delete().eq('token', token);
   if (error) fail(error);
 }
 
 /** The signed-in Member's registered devices. */
-export async function listMyDevices(client: Client): Promise<Device[]> {
+export async function listMyDevices(client: Client): Promise<RegisteredDevice[]> {
   const { data, error } = await client.from('devices').select('token, platform').order('updated_at');
   if (error) fail(error);
-  return data.map((d) => ({ token: d.token, platform: d.platform as Device['platform'] }));
+  return data.map((d) => ({ token: d.token, platform: d.platform as RegisteredDevice['platform'] }));
 }
 
 /** A Tomorrow tap: no Reminder for the Plant on the Member's days up to `through`. */
