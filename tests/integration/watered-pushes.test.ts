@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createHousehold, joinHousehold } from '../../src/data/households.ts';
 import { createPlant } from '../../src/data/plants.ts';
-import { registerDevice } from '../../src/data/reminders.ts';
+import { registerDevice, registerWebDevice } from '../../src/data/reminders.ts';
 import { createRoom } from '../../src/data/rooms.ts';
 import { undoWatering, waterPlant } from '../../src/data/waterings.ts';
 import {
@@ -98,6 +98,23 @@ describe('a Watering', () => {
         contentAvailable: true,
       });
     }
+  });
+
+  it('is not sent through Expo to a Member’s browser', async () => {
+    const { ana, cene, fern } = await flatWithAFern();
+    await registerWebDevice(cene.client, {
+      endpoint: 'https://web.push.apple.com/cene-iphone',
+      keys: {
+        p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+        auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+      },
+    });
+
+    await waterPlant(ana.client, fern.id);
+    await run();
+
+    expect(received.map((m) => m.to)).not.toContain('https://web.push.apple.com/cene-iphone');
+    expect(received.map((m) => m.to)).toContain('ExponentPushToken[cene-phone]');
   });
 
   it('is pushed however it was recorded, once, even when the same tap is sent again', async () => {

@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createHousehold, joinHousehold, setWinter } from '../../src/data/households.ts';
 import { setPlantMuted, setRemindersPaused } from '../../src/data/mutes.ts';
@@ -9,6 +9,7 @@ import {
   listMyDevices,
   listMySnoozes,
   registerDevice,
+  registerWebDevice,
   ReminderError,
   setMyReminderSettings,
   setMyReminderStyle,
@@ -16,11 +17,13 @@ import {
 } from '../../src/data/reminders.ts';
 import { createRoom } from '../../src/data/rooms.ts';
 import { waterPlant } from '../../src/data/waterings.ts';
+import { generateVapidKeys } from '../../supabase/functions/_shared/web-push.ts';
 import { sendReminders, type PushMessage } from '../../supabase/functions/send-reminders/send.ts';
+import { startFakeWebPush } from './fake-web-push.ts';
 import { admin, localSupabase, resetData, signInAsNewPerson } from './helpers.ts';
 
 // The send-reminders job, run here in Node with the secret key, as the Edge Function runs it,
-// against a fake Expo push server.
+// against a fake Expo push server and a fake Web Push service.
 
 /** Expo's push endpoint, on a local port. Answers DeviceNotRegistered for `gone` tokens. */
 let received: PushMessage[] = [];
@@ -54,19 +57,38 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   pushUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/--/api/v2/push/send`;
+  vapid = { ...(await generateVapidKeys()), subject: 'mailto:plants@example.com' };
+  webPush = await startFakeWebPush(vapid.publicKey);
 });
 
-afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+// A test VAPID key pair, made for this run.
+let vapid: { publicKey: string; privateKey: string; subject: string };
+let webPush: Awaited<ReturnType<typeof startFakeWebPush>>;
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await webPush.close();
+});
 
 beforeEach(async () => {
   await resetData();
   received = [];
   gone = new Set();
   reachable = true;
+  webPush.reset();
+});
+
+afterEach(() => {
+  // Every Web Push carried a VAPID authorisation the push service accepted.
+  expect(webPush.state.refused).toEqual([]);
 });
 
 function run(now: string) {
-  return sendReminders({ db: admin, push: { url: pushUrl }, now });
+  return sendReminders({
+    db: admin,
+    push: { expo: { url: pushUrl }, web: { vapid, fetch: webPush.fetch } },
+    now,
+  });
 }
 
 // Ana and Bor share a flat in Ljubljana and want their Reminders at 19:00 (17:00 UTC in
@@ -378,6 +400,120 @@ describe('the send-reminders job for a Member who chose the digest', () => {
     reachable = true;
     await run('2026-10-13T17:35:00Z');
     expect(received.find((m) => m.to === 'ExponentPushToken[ana-phone]')?.body).toBe('Basil, Fern');
+  });
+});
+
+describe('the send-reminders job for browsers', () => {
+  /** Ana's iPhone web app, subscribed with the fake push service and registered. */
+  async function anasIphone(ana: { client: Parameters<typeof registerWebDevice>[0] }) {
+    const browser = await webPush.subscribe('ana-iphone');
+    const { endpoint, p256dh, auth } = browser.subscription;
+    await registerWebDevice(ana.client, { endpoint, keys: { p256dh, auth } });
+    return endpoint;
+  }
+
+  it('sends a browser the Member’s per-Plant Reminders, with the same data as on Android', async () => {
+    const { ana, fern } = await flatWithAFernDue();
+    const iphone = await anasIphone(ana);
+
+    expect(await run(dueDayEvening)).toEqual({ sent: 1 });
+
+    expect(webPush.state.received).toEqual([
+      {
+        endpoint: iphone,
+        payload: {
+          title: 'Water Fern',
+          body: 'Living room · due today',
+          data: { type: 'reminder', plantId: fern.id, day: '2026-10-13' },
+        },
+      },
+    ]);
+  });
+
+  it('sends a browser the digest when the Member chose it', async () => {
+    const { ana, fern } = await flatWithAFernDue();
+    const [living] = (await admin.from('rooms').select('id')).data!;
+    const basil = await createPlant(ana.client, {
+      roomId: living.id,
+      name: 'Basil',
+      description: '',
+      intervals: { summer: 3, winter: 6 },
+      lastWateredAt: '2026-10-10T10:00:00Z',
+    });
+    await setMyReminderStyle(ana.client, 'digest');
+    const iphone = await anasIphone(ana);
+
+    await run(dueDayEvening);
+
+    expect(webPush.state.received).toEqual([
+      {
+        endpoint: iphone,
+        payload: {
+          title: '2 plants need water',
+          body: 'Basil, Fern',
+          data: { type: 'digest', plantIds: [basil.id, fern.id], plantNames: ['Basil', 'Fern'], day: '2026-10-13' },
+        },
+      },
+    ]);
+  });
+
+  it('sends a Member with an Android phone and a browser the Reminder on both, counted once', async () => {
+    const { ana } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    await anasIphone(ana);
+
+    expect(await run(dueDayEvening)).toEqual({ sent: 1 });
+
+    expect(received.map((m) => [m.to, m.title])).toEqual([['ExponentPushToken[ana-phone]', 'Water Fern']]);
+    expect(webPush.state.received.map((m) => (m.payload as { title: string }).title)).toEqual(['Water Fern']);
+  });
+
+  it('holds Mutes and paused Reminders for browsers', async () => {
+    const { ana, bor, fern } = await flatWithAFernDue();
+    await anasIphone(ana);
+    const borsBrowser = await webPush.subscribe('bor-laptop');
+    const { endpoint, p256dh, auth } = borsBrowser.subscription;
+    await registerWebDevice(bor.client, { endpoint, keys: { p256dh, auth } });
+    await setPlantMuted(ana.client, fern.id, true);
+    await setRemindersPaused(bor.client, true);
+
+    expect(await run(dueDayEvening)).toEqual({ sent: 0 });
+
+    expect(webPush.state.received).toEqual([]);
+  });
+
+  it('forgets a browser whose subscription the push service says is gone', async () => {
+    const { ana } = await flatWithAFernDue();
+    const iphone = await anasIphone(ana);
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    webPush.state.gone.add(iphone);
+
+    await run(dueDayEvening);
+
+    expect(await listMyDevices(ana.client)).toEqual([{ token: 'ExponentPushToken[ana-phone]', platform: 'android' }]);
+  });
+
+  it('tries again on the next run when the push service could not be reached', async () => {
+    const { ana } = await flatWithAFernDue();
+    await anasIphone(ana);
+    webPush.state.reachable = false;
+    expect(await run(dueDayEvening)).toEqual({ sent: 0 });
+
+    webPush.state.reachable = true;
+    expect(await run('2026-10-13T17:35:00Z')).toEqual({ sent: 1 });
+    expect(webPush.state.received).toHaveLength(1);
+    expect(await listMyDevices(ana.client)).toHaveLength(1);
+  });
+
+  it('counts a Reminder that reached the Android phone as sent, even if the browser’s push service was down', async () => {
+    const { ana } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    await anasIphone(ana);
+    webPush.state.reachable = false;
+
+    expect(await run(dueDayEvening)).toEqual({ sent: 1 });
+    webPush.state.reachable = true;
+    expect(await run('2026-10-13T17:35:00Z')).toEqual({ sent: 0 });
   });
 });
 
