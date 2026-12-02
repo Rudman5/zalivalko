@@ -35,7 +35,8 @@ export type Plant = {
 
 /** A picture to store as a Plant's photo. */
 export type Photo = {
-  bytes: ArrayBuffer;
+  /** Read from the device's files on Android, or the browser's Blob on the website. */
+  bytes: ArrayBuffer | Blob;
   /** image/jpeg, image/png or image/webp. */
   contentType: string;
 };
