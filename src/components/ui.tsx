@@ -43,8 +43,8 @@ const palette = {
     waterOnDark: '#1F6FB8',
   },
 };
-const accent = '#2E7D4F';
-const danger = '#C0392B';
+export const accent = '#2E7D4F';
+export const danger = '#C0392B';
 
 export function useColors() {
   return palette[useColorScheme() === 'dark' ? 'dark' : 'light'];

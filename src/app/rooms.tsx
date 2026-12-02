@@ -1,7 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 
+import { showDialog } from '@/components/dialog';
 import { Body, Button, Card, ErrorText, Field, Row, Screen, TextButton, Title } from '@/components/ui';
 import { createRoom, deleteRoom, listRooms, renameRoom, RoomError, type Room } from '@/data/rooms';
 import { supabase } from '@/lib/supabase';
@@ -78,10 +79,14 @@ export default function RoomsScreen() {
   }
 
   function confirmDelete(room: Room) {
-    Alert.alert(t.confirmDeleteTitle(room.name), t.confirmDeleteBody, [
-      { text: t.cancel, style: 'cancel' },
-      { text: t.delete, style: 'destructive', onPress: () => remove(room) },
-    ]);
+    showDialog({
+      title: t.confirmDeleteTitle(room.name),
+      message: t.confirmDeleteBody,
+      buttons: [
+        { text: t.cancel, style: 'cancel' },
+        { text: t.delete, style: 'destructive', onPress: () => remove(room) },
+      ],
+    });
   }
 
   async function remove(room: Room) {

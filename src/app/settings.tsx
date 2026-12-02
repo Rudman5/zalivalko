@@ -1,8 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { signOutThisDevice, useSession } from '@/auth/session';
+import { showDialog } from '@/components/dialog';
 import { PauseReminders } from '@/components/mutes';
 import { ReminderSettingsEditor, ReminderStyleChooser } from '@/components/reminders';
 import {
@@ -29,9 +30,9 @@ import {
 } from '@/data/households';
 import { useMyHousehold } from '@/households/my-household';
 import { supabase } from '@/lib/supabase';
-import { remindersOnThisDevice } from '@/notifications/reminders';
 import { strings } from '@/strings';
 import { daysInMonth, type MonthDay, type Winter } from '@/watering-rules';
+import { thisDeviceGets } from '@/web-app/this-device';
 
 const t = strings.settings;
 
@@ -75,12 +76,17 @@ export default function SettingsScreen() {
       <Heading>{t.yourName}</Heading>
       <DisplayNameEditor current={displayName ?? ''} onSaved={refresh} />
 
-      {remindersOnThisDevice ? (
+      {thisDeviceGets === 'reminders' ? (
         <>
           <Heading>{t.reminders}</Heading>
           <ReminderSettingsEditor />
           <ReminderStyleChooser />
           <PauseReminders />
+        </>
+      ) : thisDeviceGets === 'reminders need iOS update' ? (
+        <>
+          <Heading>{t.reminders}</Heading>
+          <Body muted>{t.remindersNeedIOSUpdate}</Body>
         </>
       ) : null}
 
@@ -269,10 +275,14 @@ function MemberRow({
   const name = nameOf(member);
 
   function confirmRemove() {
-    Alert.alert(t.removeTitle(name), t.removeBody(name), [
-      { text: t.removeCancel, style: 'cancel' },
-      { text: t.removeConfirm, style: 'destructive', onPress: remove },
-    ]);
+    showDialog({
+      title: t.removeTitle(name),
+      message: t.removeBody(name),
+      buttons: [
+        { text: t.removeCancel, style: 'cancel' },
+        { text: t.removeConfirm, style: 'destructive', onPress: remove },
+      ],
+    });
   }
 
   async function remove() {
@@ -280,7 +290,7 @@ function MemberRow({
     try {
       await removeMember(supabase, member.id);
     } catch {
-      Alert.alert(t.removeFailed);
+      showDialog({ title: t.removeFailed });
     } finally {
       // Reload either way: the Member may already have left, or the list may be stale.
       await onRemoved();

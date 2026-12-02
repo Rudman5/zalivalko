@@ -1,12 +1,10 @@
 // Reminders on the website: none yet. Browsers have no Expo push token, so this counterpart of
-// reminders.ts keeps its interface and does nothing; the Reminder card and the device's Reminder
-// settings are hidden (remindersOnThisDevice). Web push comes later.
+// reminders.ts keeps its interface and does nothing. Screens show the Reminder card and the
+// device's Reminder settings only where thisDeviceGets (src/web-app) says 'reminders'.
 import type * as Native from './reminders';
 
 export { REMINDERS_CHANNEL_ID } from './payloads';
 export type { NotificationPermission } from './reminders';
-
-export const remindersOnThisDevice: typeof Native.remindersOnThisDevice = false;
 
 export const notificationPermission: typeof Native.notificationPermission = async () => ({
   status: 'denied',
