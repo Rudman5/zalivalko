@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { encryptPayload, generateVapidKeys, sendWebPush } from '../../supabase/functions/_shared/web-push.ts';
+import { encryptPayload, generateVapidKeys, isPushServiceEndpoint, sendWebPush } from '../../supabase/functions/_shared/web-push.ts';
 import { decryptLikeABrowser, newBrowserSubscription, verifyVapid } from '../integration/fake-web-push.ts';
 
 // The Web Push sender: payload encryption (RFC 8291) and VAPID (RFC 8292).
@@ -35,13 +35,14 @@ describe('Web Push payload encryption', () => {
 });
 
 describe('sending a Web Push', () => {
-  async function sendTo(status: number | 'unreachable') {
+  async function sendTo(status: number | 'unreachable', endpoint = 'https://push.test/send/abc') {
     const vapid = { ...(await generateVapidKeys()), subject: 'mailto:plants@example.com' };
-    const browser = await newBrowserSubscription('https://push.test/send/abc');
+    const browser = await newBrowserSubscription(endpoint);
     const requests: { url: string; headers: Headers; body: Uint8Array<ArrayBuffer> }[] = [];
     const result = await sendWebPush(
       {
         vapid,
+        hosts: ['push.test'],
         fetch: async (url, init) => {
           if (status === 'unreachable') throw new TypeError('fetch failed');
           requests.push({
@@ -81,5 +82,43 @@ describe('sending a Web Push', () => {
     expect((await sendTo(429)).result).toBe('failed');
     expect((await sendTo(500)).result).toBe('failed');
     expect((await sendTo('unreachable')).result).toBe('failed');
+  });
+
+  it('does not send to an endpoint outside the allowed push services', async () => {
+    const { result, request } = await sendTo(201, 'https://attacker.example/push');
+
+    expect(result).toBe('failed');
+    expect(request).toBeUndefined();
+  });
+});
+
+describe('the push services a Web Push may go to', () => {
+  it('are the browsers’ own push services', () => {
+    for (const endpoint of [
+      'https://fcm.googleapis.com/fcm/send/abc',
+      'https://web.push.apple.com/QGx1',
+      'https://updates.push.services.mozilla.com/wpush/v2/gAAA',
+      'https://wns2-par02p.notify.windows.com/w/?token=BQYA',
+    ]) {
+      expect(isPushServiceEndpoint(endpoint), endpoint).toBe(true);
+    }
+  });
+
+  it('are nothing else, however it is dressed up', () => {
+    for (const endpoint of [
+      'http://fcm.googleapis.com/fcm/send/abc',
+      'https://fcm.googleapis.com:8443/fcm/send/abc',
+      'https://me@fcm.googleapis.com/fcm/send/abc',
+      'https://evilfcm.googleapis.com/fcm/send/abc',
+      'https://fcm.googleapis.com.evil.com/fcm/send/abc',
+      'https://evilfcm.googleapis.com.attacker.com/x',
+      'https://push.apple.com/x',
+      'https://127.0.0.1/x',
+      'https://[::1]/x',
+      'https://kong:8000/rest/v1/',
+      'not a url',
+    ]) {
+      expect(isPushServiceEndpoint(endpoint), endpoint).toBe(false);
+    }
   });
 });

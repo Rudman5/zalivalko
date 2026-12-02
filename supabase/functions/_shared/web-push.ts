@@ -15,8 +15,23 @@ export type WebPushSubscription = { endpoint: string; p256dh: string; auth: stri
  */
 export type Vapid = { publicKey: string; privateKey: string; subject: string };
 
+/**
+ * The push services browsers subscribe with: a host matches an entry exactly, or ends with an
+ * entry that starts with a dot. The same list as register_web_device's in the database, so a
+ * Member can't make the Reminder job post anywhere else.
+ */
+export const WEB_PUSH_HOSTS: readonly string[] = [
+  'fcm.googleapis.com', // Chrome, Edge on Android, most Chromium browsers
+  'web.push.apple.com', // Safari, and web apps on iOS
+  '.push.apple.com',
+  '.push.services.mozilla.com', // Firefox
+  '.notify.windows.com', // Edge on Windows
+];
+
 export type WebPush = {
   vapid: Vapid;
+  /** For tests: the push service hosts to allow instead of WEB_PUSH_HOSTS. */
+  hosts?: readonly string[];
   /** How long a push service keeps a message for an offline browser. Default 12 hours. */
   ttlSeconds?: number;
   /** For tests: the fetch to send with. */
@@ -30,8 +45,15 @@ const RECORD_SIZE = 4096;
 const DEFAULT_TTL_SECONDS = 12 * 3600;
 const JWT_LIFETIME_SECONDS = 12 * 3600; // push services refuse more than 24 hours
 
-/** Encrypts `payload` and posts it to the subscription's push service. Never throws. */
+/**
+ * Encrypts `payload` and posts it to the subscription's push service. Never throws. An
+ * endpoint outside the allowed push services is not sent to (failed, not gone).
+ */
 export async function sendWebPush(push: WebPush, subscription: WebPushSubscription, payload: string): Promise<WebPushResult> {
+  if (!isPushServiceEndpoint(subscription.endpoint, push.hosts ?? WEB_PUSH_HOSTS)) {
+    console.error('Not sending a Web Push to an endpoint outside the known push services');
+    return 'failed';
+  }
   try {
     const body = await encryptPayload(subscription, new TextEncoder().encode(payload));
     const response = await (push.fetch ?? fetch)(subscription.endpoint, {
@@ -55,6 +77,19 @@ export async function sendWebPush(push: WebPush, subscription: WebPushSubscripti
     console.error(`A Web Push service couldn't be reached: ${e instanceof Error ? e.name : 'unknown error'}`);
     return 'failed';
   }
+}
+
+/** Whether `endpoint` is an https address, with no port or credentials, at an allowed host. */
+export function isPushServiceEndpoint(endpoint: string, hosts: readonly string[] = WEB_PUSH_HOSTS): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.port !== '' || url.username !== '' || url.password !== '') return false;
+  const host = url.hostname;
+  return hosts.some((h) => (h.startsWith('.') ? host.endsWith(h) && host.length > h.length : host === h));
 }
 
 /** A new VAPID key pair, in the form `Vapid` takes. */

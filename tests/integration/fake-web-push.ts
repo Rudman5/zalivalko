@@ -86,9 +86,13 @@ export async function verifyVapid(
 /** A message a browser received and decrypted. */
 export type WebPushReceived = { endpoint: string; payload: unknown };
 
+/** Where the fake pretends to be: a push service the database accepts endpoints for. */
+export const FAKE_WEB_PUSH_ORIGIN = 'https://fcm.googleapis.com';
+
 /**
- * A fake push service for browsers subscribed at `https://push.test/<id>`, served on a local
- * port. `fetch` sends there what the sender addresses to push.test. Answers 410 Gone for
+ * A fake push service for browsers subscribed at `FAKE_WEB_PUSH_ORIGIN/fcm/send/<id>`, served
+ * on a local port. Its `fetch` sends there what the sender addresses to that origin, and
+ * refuses anything else, so nothing reaches the real service. Answers 410 Gone for
  * subscriptions in `gone`, 503 to everything while not `reachable`, and 403 to a bad VAPID
  * authorisation.
  */
@@ -104,11 +108,11 @@ export async function startFakeWebPush(vapidPublicKey: string) {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
     req.on('end', async () => {
-      const endpoint = `https://push.test${req.url}`;
+      const endpoint = `${FAKE_WEB_PUSH_ORIGIN}${req.url}`;
       const browser = browsers.get(endpoint);
       if (!state.reachable) return void res.writeHead(503).end();
       if (!browser || state.gone.has(endpoint)) return void res.writeHead(410).end();
-      const vapid = await verifyVapid(req.headers.authorization ?? null, 'https://push.test', vapidPublicKey);
+      const vapid = await verifyVapid(req.headers.authorization ?? null, FAKE_WEB_PUSH_ORIGIN, vapidPublicKey);
       if (!vapid.ok || req.headers['content-encoding'] !== 'aes128gcm' || !req.headers.ttl) {
         state.refused.push(vapid.ok ? 'bad headers' : vapid.reason);
         return void res.writeHead(403).end();
@@ -125,12 +129,15 @@ export async function startFakeWebPush(vapidPublicKey: string) {
     state,
     /** A new browser subscribed with this push service. */
     async subscribe(id: string): Promise<Browser> {
-      const browser = await newBrowserSubscription(`https://push.test/${id}`);
+      const browser = await newBrowserSubscription(`${FAKE_WEB_PUSH_ORIGIN}/fcm/send/${id}`);
       browsers.set(browser.subscription.endpoint, browser);
       return browser;
     },
-    fetch: ((url: string | URL | Request, init?: RequestInit) =>
-      fetch(String(url).replace(/^https:\/\/push\.test/, local), init)) as typeof fetch,
+    fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+      const address = String(url);
+      if (!address.startsWith(`${FAKE_WEB_PUSH_ORIGIN}/`)) throw new TypeError(`not the fake push service: ${address}`);
+      return fetch(local + address.slice(FAKE_WEB_PUSH_ORIGIN.length), init);
+    }) as typeof fetch,
     reset() {
       state.received = [];
       state.refused = [];

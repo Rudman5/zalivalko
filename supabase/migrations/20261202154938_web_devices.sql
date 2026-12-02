@@ -17,6 +17,23 @@ alter table public.devices
     (platform = 'web') = (p256dh is not null) and (platform = 'web') = (auth is not null)
   );
 
+-- Whether an endpoint is at a browser push service: https, a host that is one of them exactly
+-- or a subdomain of one listed with a leading dot, no port, no credentials, then a path.
+create function private.is_push_service_endpoint(endpoint text) returns boolean
+language sql immutable security invoker set search_path = '' as $$
+  select coalesce(
+    (
+      select h.host in ('fcm.googleapis.com', 'web.push.apple.com')
+        or h.host like '%_.push.apple.com'
+        or h.host like '%_.push.services.mozilla.com'
+        or h.host like '%_.notify.windows.com'
+      from (select substring(endpoint from '^https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:/\S*)?$') as host) h
+    ),
+    false
+  )
+$$;
+revoke execute on function private.is_push_service_endpoint(text) from public, anon, authenticated;
+
 -- Registers this browser's push subscription for the signed-in Member, with
 -- register_device's rules: if someone else registered it before, it moves to this Member.
 -- `endpoint`, `p256dh` and `auth` are as the browser's PushSubscription.toJSON() gives them.
@@ -27,10 +44,12 @@ begin
   if not exists (select 1 from public.members where user_id = (select auth.uid())) then
     raise exception 'not_in_household';
   end if;
-  -- Push services are https; p256dh is a 65-byte P-256 point and auth 16 bytes, base64url.
+  -- The Reminder job posts to the endpoint, so it must be one of the browsers' push services
+  -- (the same list as WEB_PUSH_HOSTS in supabase/functions/_shared/web-push.ts): https, no
+  -- port or credentials. p256dh is a 65-byte P-256 point and auth 16 bytes, base64url.
   if register_web_device.endpoint is null
-    or register_web_device.endpoint !~ '^https://[^/\s]+/\S*$'
     or char_length(register_web_device.endpoint) > 2048
+    or not private.is_push_service_endpoint(register_web_device.endpoint)
     or coalesce(register_web_device.p256dh, '') !~ '^[A-Za-z0-9_-]{87}=?$'
     or coalesce(register_web_device.auth, '') !~ '^[A-Za-z0-9_-]{22}(==)?$' then
     raise exception 'subscription_invalid';

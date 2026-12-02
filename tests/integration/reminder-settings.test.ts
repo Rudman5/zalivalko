@@ -181,13 +181,45 @@ describe('registering a browser for Reminders', () => {
     const good = subscription('ana');
     for (const bad of [
       { ...good, endpoint: 'http://web.push.apple.com/ana' },
-      { ...good, endpoint: `https://push.example/${'x'.repeat(3000)}` },
+      { ...good, endpoint: `https://web.push.apple.com/${'x'.repeat(3000)}` },
       { ...good, keys: { ...good.keys, p256dh: 'not a key' } },
       { ...good, keys: { ...good.keys, auth: '' } },
     ]) {
       await expect(registerWebDevice(ana.client, bad)).rejects.toEqual(new ReminderError('subscription_invalid'));
     }
     expect(await listMyDevices(ana.client)).toEqual([]);
+  });
+
+  it('accepts only the browsers’ own push services, so Reminders are never posted anywhere else', async () => {
+    const { ana } = await flatWithTwoMembers();
+    const { keys } = subscription('ana');
+    for (const endpoint of [
+      'https://fcm.googleapis.com/fcm/send/abc',
+      'https://web.push.apple.com/QGx1',
+      'https://updates.push.services.mozilla.com/wpush/v2/gAAA',
+      'https://wns2-par02p.notify.windows.com/w/?token=BQYA',
+    ]) {
+      await registerWebDevice(ana.client, { endpoint, keys });
+    }
+    expect(await listMyDevices(ana.client)).toHaveLength(4);
+
+    for (const endpoint of [
+      'https://attacker.example/push',
+      'https://127.0.0.1/push',
+      'https://[::1]/push',
+      'https://kong:8000/rest/v1/',
+      'https://fcm.googleapis.com:8443/fcm/send/abc',
+      'https://me@fcm.googleapis.com/fcm/send/abc',
+      'https://evilfcm.googleapis.com/fcm/send/abc',
+      'https://fcm.googleapis.com.evil.com/fcm/send/abc',
+      'https://evilfcm.googleapis.com.attacker.com/x',
+      'https://push.apple.com/x',
+    ]) {
+      await expect(registerWebDevice(ana.client, { endpoint, keys }), endpoint).rejects.toEqual(
+        new ReminderError('subscription_invalid'),
+      );
+    }
+    expect(await listMyDevices(ana.client)).toHaveLength(4);
   });
 
   it('forgets the Member’s browsers when they leave the Household', async () => {
