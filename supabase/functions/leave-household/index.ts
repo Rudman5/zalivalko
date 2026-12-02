@@ -11,6 +11,7 @@
 // the Storage API.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
+import { withCors } from '../_shared/cors.ts';
 import { bearerToken, json } from '../_shared/http.ts';
 import { readJson } from '../_shared/read-at-most.ts';
 
@@ -24,7 +25,8 @@ const admin = createClient(
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 
-Deno.serve(async (req) => {
+// The website calls this from the browser.
+Deno.serve(withCors(Deno.env.get('ALLOWED_ORIGIN'), async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const token = bearerToken(req);
@@ -52,7 +54,7 @@ Deno.serve(async (req) => {
     }
   }
   return json({ householdDeleted: deletedHousehold !== null });
-});
+}));
 
 /** Removes every object under `prefix`, including subfolders. list() is one level deep. */
 async function removeFolder(client: SupabaseClient, prefix: string): Promise<void> {

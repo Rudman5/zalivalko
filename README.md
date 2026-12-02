@@ -73,6 +73,8 @@ Every table except `species` (Pl@ntNet's species list, the same for everyone) is
 
 Watered taps go through the offline Watering queue (`wateringQueue` in `src/watering-queue/app.ts`): saved in AsyncStorage, sent with a device-generated id through `record_watering` (which records each id once), and retried until the server has them. Screens show pending taps as Waterings. Live updates come from Supabase Realtime on `rooms`, `plants` and `waterings` (`watchHousehold` in `src/data/live.ts`, `useLiveData` in screens), used only as a signal to reload.
 
+The website calls `identify`, `care-suggestion` and `leave-household` straight from the browser, so they answer CORS preflights and send CORS headers (`_shared/cors.ts`). The website's origin is their `ALLOWED_ORIGIN` secret (`pnpm exec supabase secrets set ALLOWED_ORIGIN=https://zalivalko.netlify.app`); unset, as locally, any origin may call.
+
 Leaving a Household goes through the `leave-household` Edge Function, because deleting the last Member's Household must also delete its photos, and SQL can't delete Storage objects. Plant photos live in the private `plant-photos` bucket under `<household_id>/`.
 
 Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list and identify endpoint, `tests/integration/fake-care-sources.ts` for Perenual and Wikipedia, and `send-reminders.test.ts` runs a fake Expo push server.
