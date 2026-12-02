@@ -1,0 +1,11 @@
+{
+  "//": "Edge Functions run on Deno. This file only stops tools that look for the nearest tsconfig, such as Vitest, from climbing out of the repo into a parent folder's tsconfig (agent worktrees sit inside the main checkout).",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noEmit": true
+  }
+}
