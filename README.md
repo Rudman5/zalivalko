@@ -25,7 +25,8 @@ pnpm install
 | All tests (starts Supabase if needed) | `pnpm test` |
 | Watering rules unit tests only / watch | `pnpm test:unit` / `pnpm test:watch` |
 | House rules, typecheck and unit tests (no Docker; the pre-commit hook) | `pnpm check` |
-| `pnpm check`, all tests and generated database types (what CI runs) | `pnpm check:all` |
+| `pnpm check`, all tests, generated database types and the website build (what CI runs) | `pnpm check:all` |
+| Build the website into `dist/` | `pnpm build:web` |
 | Guided setup of hosted Supabase, Expo, Firebase and the APK | `pnpm install:android` |
 | Deploy migrations, auth settings and Edge Functions to the linked project | `pnpm deploy:supabase` |
 | Build the Android install file (APK, hosted Supabase) | `pnpm build:android` |
@@ -34,6 +35,10 @@ pnpm install
 ### Running the app on Android
 
 `pnpm dev`, then scan the QR code with the development build installed (`pnpm build:android:dev`; `pnpm start --go` targets Expo Go instead, without push). The phone must be on the same Wi-Fi as this computer. `pnpm env:local` writes `.env.local` with the computer's LAN address, because `127.0.0.1` on the phone is the phone itself. For an Android emulator, run `SUPABASE_HOST=10.0.2.2 pnpm env:local` and restart Metro with `pnpm start --clear`.
+
+### Running the app in a browser
+
+`pnpm dev`, then press `w` (or open http://localhost:8081) to open the website, built from the same code. Where a native API has no web version, a `.web.ts` file beside the module keeps its interface (`src/notifications/reminders.web.ts`, `reminder-action-task.web.ts`, `src/components/photo-files.web.ts`). The session and the offline Watering queue are kept in the browser's storage through AsyncStorage. Reminders aren't on the website yet: the Reminder card, the Reminder settings and Mute are hidden there.
 
 ### Reading sign-in codes
 
@@ -73,6 +78,8 @@ Every table except `species` (Pl@ntNet's species list, the same for everyone) is
 
 Watered taps go through the offline Watering queue (`wateringQueue` in `src/watering-queue/app.ts`): saved in AsyncStorage, sent with a device-generated id through `record_watering` (which records each id once), and retried until the server has them. Screens show pending taps as Waterings. Live updates come from Supabase Realtime on `rooms`, `plants` and `waterings` (`watchHousehold` in `src/data/live.ts`, `useLiveData` in screens), used only as a signal to reload.
 
+The website calls `identify`, `care-suggestion` and `leave-household` straight from the browser, so they answer CORS preflights and send CORS headers (`_shared/cors.ts`). The website's origin is their `ALLOWED_ORIGIN` secret (`pnpm exec supabase secrets set ALLOWED_ORIGIN=https://zalivalko.netlify.app`); unset, as locally, any origin may call.
+
 Leaving a Household goes through the `leave-household` Edge Function, because deleting the last Member's Household must also delete its photos, and SQL can't delete Storage objects. Plant photos live in the private `plant-photos` bucket under `<household_id>/`.
 
 Outside services are reached only from Edge Functions, and tests replace them with fakes: `tests/integration/fake-plantnet.ts` stands in for Pl@ntNet's species list and identify endpoint, `tests/integration/fake-care-sources.ts` for Perenual and Wikipedia, and `send-reminders.test.ts` runs a fake Expo push server.
@@ -83,7 +90,7 @@ Screens, notifications and the camera are checked by hand on an Android phone an
 
 `scripts/check-rules.mjs` (`pnpm check:rules`) enforces the house rules a script can check: no `GLOSSARY.md` _Avoid_ words in code (a `glossary-ok: <reason>` comment on the line excuses a genuine false positive), pure Watering rules, migration timestamps and committed migrations left unchanged, and Edge Functions that neither log raw errors nor read request bodies without a limit. Each finding says how to fix it. Committed migrations are those on `CHECK_BASE` (a git ref), else `origin/main`, else `main`. `scripts/check-db-types.mjs` fails when `src/data/database.types.ts` is stale.
 
-`pnpm install` turns on the pre-commit hook in `.githooks/` (it sets `core.hooksPath`), which runs `pnpm check`. `.github/workflows/check.yml` runs `pnpm check:all` on every push and pull request.
+`pnpm install` turns on the pre-commit hook in `.githooks/` (it sets `core.hooksPath`), which runs `pnpm check`. `.github/workflows/check.yml` runs `pnpm check:all` on every push and pull request, so a change that breaks the website build fails it.
 
 ## Reminders
 

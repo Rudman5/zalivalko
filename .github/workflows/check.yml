@@ -24,6 +24,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # The Supabase CLI is a devDependency; it runs local Supabase in the runner's Docker.
+      # Ends with the website build (pnpm build:web), failing on a build error.
       - run: pnpm check:all
       - if: always()
         run: pnpm db:stop --no-backup

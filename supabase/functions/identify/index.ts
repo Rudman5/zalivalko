@@ -16,6 +16,7 @@
 // Pl@ntNet's address (for a fake).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+import { withCors } from '../_shared/cors.ts';
 import { bearerToken, json } from '../_shared/http.ts';
 import { readAtMost } from '../_shared/read-at-most.ts';
 import { identifySpecies, OutsideServiceError } from './identify.ts';
@@ -30,7 +31,8 @@ const admin = createClient(
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 
-Deno.serve(async (req) => {
+// The website calls this from the browser.
+Deno.serve(withCors(Deno.env.get('ALLOWED_ORIGIN'), async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const token = bearerToken(req);
@@ -75,4 +77,4 @@ Deno.serve(async (req) => {
     console.error(`Identification failed: ${e instanceof Error ? e.name : 'unknown error'}`);
     return json({ error: 'internal' }, 500);
   }
-});
+}));

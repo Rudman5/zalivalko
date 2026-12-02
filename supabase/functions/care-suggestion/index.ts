@@ -14,6 +14,7 @@
 // override the services' addresses (for fakes).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+import { withCors } from '../_shared/cors.ts';
 import { bearerToken, json } from '../_shared/http.ts';
 import { readJson } from '../_shared/read-at-most.ts';
 import { DatabaseError, OutsideServiceError, suggestCare } from './suggest.ts';
@@ -26,7 +27,8 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-Deno.serve(async (req) => {
+// The website calls this from the browser.
+Deno.serve(withCors(Deno.env.get('ALLOWED_ORIGIN'), async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const token = bearerToken(req);
@@ -58,4 +60,4 @@ Deno.serve(async (req) => {
     else console.error(`Making a Care suggestion failed: ${e instanceof Error ? e.name : 'unknown error'}`);
     return json({ error: 'internal' }, 500);
   }
-});
+}));

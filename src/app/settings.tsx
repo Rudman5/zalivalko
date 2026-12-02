@@ -29,6 +29,7 @@ import {
 } from '@/data/households';
 import { useMyHousehold } from '@/households/my-household';
 import { supabase } from '@/lib/supabase';
+import { remindersOnThisDevice } from '@/notifications/reminders';
 import { strings } from '@/strings';
 import { daysInMonth, type MonthDay, type Winter } from '@/watering-rules';
 
@@ -74,10 +75,14 @@ export default function SettingsScreen() {
       <Heading>{t.yourName}</Heading>
       <DisplayNameEditor current={displayName ?? ''} onSaved={refresh} />
 
-      <Heading>{t.reminders}</Heading>
-      <ReminderSettingsEditor />
-      <ReminderStyleChooser />
-      <PauseReminders />
+      {remindersOnThisDevice ? (
+        <>
+          <Heading>{t.reminders}</Heading>
+          <ReminderSettingsEditor />
+          <ReminderStyleChooser />
+          <PauseReminders />
+        </>
+      ) : null}
 
       <Heading>{t.householdName}</Heading>
       <Body>{household.name}</Body>
