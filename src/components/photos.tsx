@@ -1,9 +1,8 @@
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 
-import { downloadPhoto, readFileBytes } from '@/components/photo-files';
+import { downloadPhoto, shrinkToJpeg } from '@/components/photo-files';
 import { PlantThumb } from '@/components/plants';
 import { Body, Row, TextButton } from '@/components/ui';
 import { photoUrls, type Photo } from '@/data/plants';
@@ -27,13 +26,7 @@ const pickerOptions: ImagePicker.ImagePickerOptions = {
 
 /** Shrinks a picked photo to a JPEG of at most MAX_SIDE pixels a side, ready to upload. */
 export async function readPhoto(picked: PickedPhoto): Promise<Photo> {
-  const context = ImageManipulator.manipulate(picked.uri);
-  const image = await context.renderAsync();
-  if (Math.max(image.width, image.height) > MAX_SIDE) {
-    context.resize(image.width >= image.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
-  }
-  const saved = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
-  return { bytes: await readFileBytes(saved.uri), contentType: 'image/jpeg' };
+  return shrinkToJpeg(picked.uri, MAX_SIDE);
 }
 
 /**
