@@ -1,12 +1,13 @@
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { SessionProvider, useSession } from '@/auth/session';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { MyHouseholdProvider, useMyHousehold } from '@/households/my-household';
 import { useReminderRegistration } from '@/notifications/reminders';
+import { offlineAgenda } from '@/offline-agenda/app';
 import { strings } from '@/strings';
 
 SplashScreen.preventAutoHideAsync();
@@ -22,10 +23,34 @@ export default function RootLayout() {
   );
 }
 
+/** Whether this device has a last known Agenda for the Member, checked only when asked. */
+function useHasLastKnownAgenda(memberId: string | null): 'checking' | 'yes' | 'no' {
+  const [checked, setChecked] = useState<{ memberId: string; has: boolean } | null>(null);
+  useEffect(() => {
+    if (!memberId) return;
+    let current = true;
+    void offlineAgenda
+      .read(memberId)
+      .catch(() => null)
+      .then((lastKnown) => {
+        if (current) setChecked({ memberId, has: lastKnown !== null });
+      });
+    return () => {
+      current = false;
+    };
+  }, [memberId]);
+  if (!memberId) return 'no';
+  if (checked?.memberId !== memberId) return 'checking';
+  return checked.has ? 'yes' : 'no';
+}
+
 function Routes() {
   const { session, isLoading: sessionLoading } = useSession();
   const { displayName, household, isLoading: householdLoading, failed, refresh } = useMyHousehold();
-  const isLoading = sessionLoading || (session !== null && householdLoading);
+  const memberId = session?.user.id ?? null;
+  const lastKnownAgenda = useHasLastKnownAgenda(failed && household === null ? memberId : null);
+  const isLoading =
+    sessionLoading || (session !== null && householdLoading) || lastKnownAgenda === 'checking';
   // Leaving a Household drops the device, so register again in a new one.
   useReminderRegistration(session && household ? `${session.user.id}/${household.id}` : null);
 
@@ -36,8 +61,11 @@ function Routes() {
   if (isLoading) return null;
 
   const signedIn = session !== null;
-  const hasName = displayName !== null;
-  const inHousehold = household !== null;
+  // Opened without a signal: the Household can't be loaded, but this device knew it, so show
+  // the last known Agenda. It reloads, and loads the Household, once the connection returns.
+  const offline = failed && lastKnownAgenda === 'yes';
+  const hasName = displayName !== null || offline;
+  const inHousehold = household !== null || offline;
 
   // Without knowing whether the person has a name or a Household, don't ask for one.
   if (signedIn && (!hasName || !inHousehold) && failed) {
