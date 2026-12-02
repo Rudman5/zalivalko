@@ -306,6 +306,19 @@ export const strings = {
     reminderStyleDigestHelp:
       'One Reminder listing every Plant that needs water, with a Watered all button. Tap it to open the Agenda.', // glossary-ok: a Plant needing water, not the Agenda
     reminderStyleFailed: "Couldn't change the Reminder style. Check your connection and try again.",
+    remindersNeedIOSUpdate:
+      'Reminders need iOS 16.4 or later. Update your iPhone in its Settings, under General, Software Update, to get them here. Everything else works as it is.',
+  },
+  // iPhone and iPad Safari, outside the Home Screen: shown instead of sign-in.
+  installGuide: {
+    title: 'Add Zalivalko to your Home Screen',
+    body: 'Zalivalko works on iPhone from the Home Screen, where it opens full-screen and can send you Reminders. Sign in there, not here.',
+    steps: [
+      'Tap the Share button in Safari’s toolbar.',
+      'Scroll down and tap Add to Home Screen.',
+      'Tap Add.',
+      'Open Zalivalko from your Home Screen and sign in.',
+    ],
   },
   reminders: {
     // The notification itself.
@@ -361,6 +374,9 @@ export const strings = {
     loadFailed: "Couldn't load the Rooms. Check your connection and try again.",
     retry: 'Try again',
     back: 'Back',
+  },
+  dialog: {
+    ok: 'OK',
   },
   householdErrors: {
     alreadyInHousehold: 'You already belong to a Household.',
