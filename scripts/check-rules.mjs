@@ -10,6 +10,8 @@
 //                migrations are never modified, deleted or renamed
 //   functions    supabase/functions never logs a raw error, request or URL, and reads request
 //                bodies only through _shared/read-at-most.ts
+//   dialogs      src/ uses React Native's Alert only in src/components/dialog.tsx; everything
+//                else calls showDialog, which also works in the browser
 //
 // Committed migrations are compared with CHECK_BASE (a git ref), else origin/main, else main.
 import { execFileSync } from 'node:child_process';
@@ -298,11 +300,37 @@ function checkFunctions() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// dialogs: Alert shows nothing in the browser, so every dialog goes through showDialog.
+
+const DIALOG_MODULE = 'src/components/dialog.tsx';
+
+function checkDialogs() {
+  const files = filesUnder('src').filter((f) => /\.tsx?$/.test(f) && f !== DIALOG_MODULE);
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    const uses = [
+      ...text.matchAll(/\bimport\s*(?:type\s*)?\{[^}]*\bAlert\b[^}]*\}\s*from\s*['"]react-native['"]/g),
+      ...text.matchAll(/\bAlert\s*\.\s*(alert|prompt)\b/g),
+    ];
+    for (const match of uses) {
+      report(
+        file,
+        lineAt(text, match.index),
+        'dialogs',
+        "uses React Native's Alert, which shows nothing in the browser",
+        `call showDialog from ${DIALOG_MODULE.replace('src/', '@/').replace(/\.tsx$/, '')} instead`,
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 
 checkGlossary();
 checkPureRules();
 checkMigrations();
 checkFunctions();
+checkDialogs();
 
 if (findings.length) {
   for (const f of findings) console.error(`${f.file}:${f.line}: [${f.rule}] ${f.message}.\n    Fix: ${f.fix}.`);

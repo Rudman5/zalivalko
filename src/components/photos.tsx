@@ -1,8 +1,9 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
+import { showDialog } from '@/components/dialog';
 import { downloadPhoto, readFileBytes } from '@/components/photo-files';
 import { PlantThumb } from '@/components/plants';
 import { Body, Row, TextButton } from '@/components/ui';
@@ -86,22 +87,26 @@ async function cameraAllowed(): Promise<boolean> {
   const current = await ImagePicker.getCameraPermissionsAsync();
   if (current.granted) return true;
   if (!current.canAskAgain) {
-    Alert.alert(t.cameraDeniedTitle, t.cameraDeniedBody, [
-      { text: t.ok, style: 'cancel' },
-      { text: t.openSettings, onPress: () => Linking.openSettings() },
-    ]);
+    showDialog({
+      title: t.cameraDeniedTitle,
+      message: t.cameraDeniedBody,
+      buttons: [
+        { text: t.ok, style: 'cancel' },
+        { text: t.openSettings, onPress: () => Linking.openSettings() },
+      ],
+    });
     return false;
   }
   const goAhead = await new Promise<boolean>((resolve) =>
-    Alert.alert(
-      t.cameraWhyTitle,
-      t.cameraWhyBody,
-      [
+    showDialog({
+      title: t.cameraWhyTitle,
+      message: t.cameraWhyBody,
+      buttons: [
         { text: t.cameraCancel, style: 'cancel', onPress: () => resolve(false) },
         { text: t.cameraContinue, onPress: () => resolve(true) },
       ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    ),
+      onDismiss: () => resolve(false),
+    }),
   );
   if (!goAhead) return false;
   return (await ImagePicker.requestCameraPermissionsAsync()).granted;
@@ -145,7 +150,7 @@ export function PhotoField({
           : await ImagePicker.launchImageLibraryAsync(pickerOptions);
       if (!result.canceled && result.assets[0]) onPick({ uri: result.assets[0].uri });
     } catch {
-      Alert.alert(t.pickFailed);
+      showDialog({ title: t.pickFailed });
     }
   }
 

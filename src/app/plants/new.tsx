@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 
+import { showDialog } from '@/components/dialog';
 import { IdentificationPanel } from '@/components/identification';
 import { PhotoField, readPhoto, type PickedPhoto } from '@/components/photos';
 import { PlantForm } from '@/components/plants';
@@ -67,7 +67,7 @@ export default function AddPlantScreen() {
                 try {
                   await setPlantPhoto(supabase, plant.id, await readPhoto(photo));
                 } catch {
-                  Alert.alert(strings.photo.uploadFailed);
+                  showDialog({ title: strings.photo.uploadFailed });
                 }
               }
               router.replace({ pathname: '/plants/[id]', params: { id: plant.id } });
