@@ -59,6 +59,9 @@ const API_NAMES = [
   /\bcron\.schedule\b/g,
   /\bscheduleNotificationAsync\b/g,
   /\.unsubscribe\b/g, // listener teardown, not Muting
+  /\bHome Screen\b/g, // iOS's Home Screen, where the web app is installed (not the Agenda)
+  /\buserAgent\b/g, // navigator.userAgent
+  /\buserVisibleOnly\b/g, // the Push API's subscribe option
 ];
 
 // Migrations up to this one predate the check and can't change (see migrations).
