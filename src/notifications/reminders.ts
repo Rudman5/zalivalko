@@ -28,8 +28,6 @@ import { isWateredPush } from './watered-push';
 
 export { REMINDERS_CHANNEL_ID };
 
-/** Whether this device can get Reminders. The website can't yet (reminders.web.ts). */
-export const remindersOnThisDevice: boolean = true;
 const TOKEN_KEY = 'zalivalko.pushToken';
 const ASK_DISMISSED_KEY = 'zalivalko.remindersAskDismissed';
 
