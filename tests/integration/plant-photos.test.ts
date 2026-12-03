@@ -64,6 +64,21 @@ describe("a Plant's photo", () => {
     expect([...new Uint8Array(await viaUrl.arrayBuffer())]).toEqual([0xff, 0xd8, 0xff, 1]);
   });
 
+  it('is uploaded from a Blob as the website does, and shown to the website through its signed URL', async () => {
+    const { ana, bor, plant } = await flatWithAPlant();
+    const fromBrowser = { bytes: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 9])], { type: 'image/jpeg' }), contentType: 'image/jpeg' };
+
+    const withPhoto = await setPlantPhoto(bor.client, plant.id, fromBrowser);
+
+    expect(withPhoto.photoPath).toMatch(/\.jpg$/);
+    const url = (await photoUrls(ana.client, [withPhoto.photoPath!]))[withPhoto.photoPath!]!;
+    // The website loads it into a canvas for Identification, which needs a CORS answer.
+    const viaUrl = await fetch(url, { headers: { origin: 'https://zalivalko.netlify.app' } });
+    expect(viaUrl.headers.get('access-control-allow-origin')).toMatch(/^(\*|https:\/\/zalivalko\.netlify\.app)$/);
+    expect(viaUrl.headers.get('content-type')).toBe('image/jpeg');
+    expect([...new Uint8Array(await viaUrl.arrayBuffer())]).toEqual([0xff, 0xd8, 0xff, 9]);
+  });
+
   it('is replaced by a new photo, and the old one is removed from storage', async () => {
     const { ana, bor, plant } = await flatWithAPlant();
     const first = await setPlantPhoto(ana.client, plant.id, jpeg(1));

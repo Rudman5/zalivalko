@@ -155,6 +155,20 @@ describe('the identify function', () => {
     );
   });
 
+  it('reads a photo sent as a Blob, as the website sends it', async () => {
+    const ana = await signInAsNewPerson();
+    await createHousehold(ana.client, 'Flat');
+    const asBlob = (contentType: string) => ({ bytes: new Blob([photo.bytes], { type: contentType }), contentType });
+
+    // Only the photo's own checks run locally (no Pl@ntNet key), so a JPEG Blob gets past them
+    // to the missing key, while a GIF Blob is turned away like any GIF.
+    await expect(identifyPlant(ana.client, asBlob('image/jpeg'))).rejects.toEqual(new IdentificationError('failed'));
+    await expect(identifyPlant(ana.client, asBlob('image/gif'))).rejects.toEqual(new IdentificationError('photo_invalid'));
+    await expect(identifyPlant(ana.client, { bytes: new Blob([]), contentType: 'image/jpeg' })).rejects.toEqual(
+      new IdentificationError('photo_invalid'),
+    );
+  });
+
   it('turns away a photo over 10 MB sent without a Content-Length', async () => {
     const ana = await signInAsNewPerson();
     await createHousehold(ana.client, 'Flat');
