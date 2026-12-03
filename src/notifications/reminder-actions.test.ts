@@ -176,6 +176,7 @@ describe('tapping a Reminder itself', () => {
   it('opens the Agenda for a digest', () => {
     expect(reminderTapDestination({ type: 'digest', plantIds: ['fern', 'basil'], day: '2026-10-27' })).toEqual({
       to: 'agenda',
+      plantIds: ['fern', 'basil'],
     });
   });
 

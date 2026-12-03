@@ -93,6 +93,9 @@ importers:
       eas-cli:
         specifier: ^25.2.0
         version: 25.2.0(@types/node@26.6.5)(typescript@6.0.3)
+      rolldown:
+        specifier: 1.2.14
+        version: 1.2.14
       supabase:
         specifier: ^2.121.0
         version: 2.121.0

@@ -5,6 +5,8 @@ node_modules/
 .expo/
 dist/
 web-build/
+# Built from src/notifications/service-worker.ts by `pnpm build:worker`
+public/service-worker.js
 expo-env.d.ts
 
 # Native
