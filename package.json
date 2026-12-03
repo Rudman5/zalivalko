@@ -24,7 +24,7 @@
     "check:db-types": "node scripts/check-db-types.mjs",
     "check:all": "pnpm check && pnpm test && pnpm check:db-types && pnpm build:web",
     "build:worker": "node scripts/build-service-worker.mjs",
-    "build:web": "pnpm build:worker && expo export --platform web --output-dir dist",
+    "build:web": "expo export --platform web --output-dir dist && node scripts/build-service-worker.mjs --export dist",
     "prepare": "git config core.hooksPath .githooks",
     "deploy:supabase": "scripts/deploy-supabase.sh",
     "build:android": "eas build --profile preview --platform android",

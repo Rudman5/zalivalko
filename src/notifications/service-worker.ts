@@ -1,7 +1,10 @@
 // The website's service worker, served at the site root as /service-worker.js and registered
 // by the app (reminders.web.ts). scripts/build-service-worker.mjs bundles this file and what it
 // imports into public/service-worker.js. It shows each Reminder pushed through Web Push, applies
-// watered pushes to them, and opens the app where a tap leads (web-worker.ts). Never imported by the app itself.
+// watered pushes to them, opens the app where a tap leads (web-worker.ts), and keeps the
+// app's files for opening offline (../web-app/app-cache.ts). Never imported by the app itself.
+
+import { cacheAppFiles, NO_APP_FILES, type AppCacheScope, type AppFiles } from '../web-app/app-cache.ts';
 
 import { openFromTap, showPush, type WorkerWindow } from './web-worker.ts';
 
@@ -50,3 +53,7 @@ worker.addEventListener('notificationclick', (event) => {
     }),
   );
 });
+
+// The build puts this version's files here (scripts/build-service-worker.mjs).
+declare const __APP_FILES__: AppFiles | undefined;
+cacheAppFiles(self as unknown as AppCacheScope, typeof __APP_FILES__ === 'undefined' ? NO_APP_FILES : __APP_FILES__);
