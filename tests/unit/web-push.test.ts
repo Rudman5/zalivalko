@@ -1,6 +1,14 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { encryptPayload, generateVapidKeys, isPushServiceEndpoint, sendWebPush } from '../../supabase/functions/_shared/web-push.ts';
+import {
+  encryptPayload,
+  generateVapidKeys,
+  isPushServiceEndpoint,
+  sendWebPush,
+  WEB_PUSH_HOSTS,
+} from '../../supabase/functions/_shared/web-push.ts';
 import { decryptLikeABrowser, newBrowserSubscription, verifyVapid } from '../integration/fake-web-push.ts';
 
 // The Web Push sender: payload encryption (RFC 8291) and VAPID (RFC 8292).
@@ -127,5 +135,34 @@ describe('the push services a Web Push may go to', () => {
     ]) {
       expect(isPushServiceEndpoint(endpoint), endpoint).toBe(false);
     }
+  });
+});
+
+describe('the push services the database accepts', () => {
+  /**
+   * The hosts in the newest definition of private.is_push_service_endpoint, in WEB_PUSH_HOSTS's
+   * form: `host in ('a', ...)` gives exact hosts, `host like '%_.b'` gives `.b`.
+   */
+  function databaseHosts(): string[] {
+    const dir = join(__dirname, '../../supabase/migrations');
+    const definition = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort()
+      .map((f) => readFileSync(join(dir, f), 'utf8'))
+      .flatMap((sql) => [...sql.matchAll(/create (?:or replace )?function private\.is_push_service_endpoint[\s\S]*?\$\$([\s\S]*?)\$\$/g)])
+      .map((m) => m[1])
+      .at(-1);
+    if (!definition) throw new Error('no private.is_push_service_endpoint in the migrations');
+    const exact = [...definition.matchAll(/host in \(([^)]*)\)/g)].flatMap((m) =>
+      [...m[1].matchAll(/'([^']+)'/g)].map((h) => h[1]),
+    );
+    const suffixes = [...definition.matchAll(/host like '%_(\.[^']+)'/g)].map((m) => m[1]);
+    return [...exact, ...suffixes];
+  }
+
+  it('are the same as the ones the sender sends to (WEB_PUSH_HOSTS)', () => {
+    const hosts = databaseHosts();
+    expect(hosts.length).toBeGreaterThan(0);
+    expect([...hosts].sort()).toEqual([...WEB_PUSH_HOSTS].sort());
   });
 });
