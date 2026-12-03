@@ -4,12 +4,12 @@
 
 **Blocked by:** 02 (The app runs in a browser)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Web app manifest (name, icons from the app icon, standalone display, theme colours) plus the Apple meta tags and Home Screen icon iOS reads
-- [ ] Safe-area insets are respected in standalone mode
-- [ ] A pure "what this browser gets" function returns: install guide, normal use with Reminders, normal use with "Reminders need iOS 16.4 or later", or normal use without Reminders
-- [ ] Unit tests: iPhone Safari outside the Home Screen → install guide; Home Screen app with push support → Reminders; without push support → update note; iPad reporting as a Mac with touch → treated as iPad; desktop browsers and Android Chrome → no Reminders
-- [ ] The root layout shows the install guide instead of sign-in when the function says so; the guide's text lives in the strings file
-- [ ] Screens hide the Reminder card and Reminder settings where the function says there are no Reminders
-- [ ] Android is unchanged
+- [x] Web app manifest (name, icons from the app icon, standalone display, theme colours) plus the Apple meta tags and Home Screen icon iOS reads
+- [x] Safe-area insets are respected in standalone mode
+- [x] A pure "what this browser gets" function returns: install guide, normal use with Reminders, normal use with "Reminders need iOS 16.4 or later", or normal use without Reminders
+- [x] Unit tests: iPhone Safari outside the Home Screen → install guide; Home Screen app with push support → Reminders; without push support → update note; iPad reporting as a Mac with touch → treated as iPad; desktop browsers and Android Chrome → no Reminders
+- [x] The root layout shows the install guide instead of sign-in when the function says so; the guide's text lives in the strings file
+- [x] Screens hide the Reminder card and Reminder settings where the function says there are no Reminders
+- [x] Android is unchanged

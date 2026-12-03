@@ -4,10 +4,10 @@
 
 **Blocked by:** 02 (The app runs in a browser)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Photos come from the browser's image picker, are resized and compressed as on Android, and upload from a Blob to the private photo storage
-- [ ] Plant photos display on web with the same signed URLs as on Android
-- [ ] Identification from a new photo, the later "different Species?" check, Species search and Care suggestions (with credits) all work on web
-- [ ] Failures show the same messages as on Android
-- [ ] Android photo handling is unchanged
+- [x] Photos come from the browser's image picker, are resized and compressed as on Android, and upload from a Blob to the private photo storage
+- [x] Plant photos display on web with the same signed URLs as on Android
+- [x] Identification from a new photo, the later "different Species?" check, Species search and Care suggestions (with credits) all work on web
+- [x] Failures show the same messages as on Android
+- [x] Android photo handling is unchanged
