@@ -43,6 +43,12 @@ export type WorkerNotifications = {
  * Reminder with who watered it, and a digest listing the Plant with one listing the Plants still
  * due (the same logic as on Android, watered-push.ts), or with All watered if none are left.
  * It always shows something, as iOS requires: who watered it, if the Reminder is gone already.
+ *
+ * Story 24 (no notification when no Reminder is up) holds only as far as the database decides
+ * it: a watered push reaches a browser only if its Member was sent a Reminder for the Plant
+ * today. A Member who has since dismissed that Reminder still gets "Watered by": iOS revokes a
+ * subscription whose pushes show nothing, so the worker can't stay silent. Deliberate; see
+ * docs/notes/08-web-push.md.
  */
 export async function showPush(payload: unknown, notifications: WorkerNotifications): Promise<void> {
   const watered = asWebWateredData(isObject(payload) ? payload.data : null);
