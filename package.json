@@ -2,6 +2,7 @@
   "name": "zalivalko",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@9.15.0",
   "main": "index.ts",
   "scripts": {
     "dev": "supabase start && node scripts/write-env-local.mjs && expo start --clear",
@@ -27,7 +28,8 @@
     "deploy:supabase": "scripts/deploy-supabase.sh",
     "build:android": "eas build --profile preview --platform android",
     "build:android:dev": "eas build --profile development --platform android",
-    "install:android": "scripts/install-android.sh"
+    "install:android": "scripts/install-android.sh",
+    "setup:web": "scripts/setup-web.sh"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

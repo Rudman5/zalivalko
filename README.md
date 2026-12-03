@@ -4,7 +4,7 @@ A mobile app that reminds a Household when each of its houseplants needs waterin
 
 ## Requirements
 
-Node 24, pnpm 9, Docker Desktop (running). On the phone: a development build of Zalivalko (push and Reminder buttons don't work in Expo Go), or the installed preview build to try it against the hosted project. See "Install on Android".
+Node 24 (`.node-version`), pnpm 9 (`packageManager` in `package.json`), Docker Desktop (running). CI and Netlify read the same two versions. On the phone: a development build of Zalivalko (push and Reminder buttons don't work in Expo Go), or the installed preview build to try it against the hosted project. See "Install on Android".
 
 ```sh
 pnpm install
@@ -28,6 +28,7 @@ pnpm install
 | `pnpm check`, all tests, generated database types and the website build (what CI runs) | `pnpm check:all` |
 | Build the website into `dist/` | `pnpm build:web` |
 | Guided setup of hosted Supabase, Expo, Firebase and the APK | `pnpm install:android` |
+| Guided setup of the website on Netlify | `pnpm setup:web` |
 | Deploy migrations, auth settings and Edge Functions to the linked project | `pnpm deploy:supabase` |
 | Build the Android install file (APK, hosted Supabase) | `pnpm build:android` |
 | Build the development build (APK, loads JS from Metro) | `pnpm build:android:dev` |
@@ -90,7 +91,7 @@ Screens, notifications and the camera are checked by hand on an Android phone an
 
 `scripts/check-rules.mjs` (`pnpm check:rules`) enforces the house rules a script can check: no `GLOSSARY.md` _Avoid_ words in code (a `glossary-ok: <reason>` comment on the line excuses a genuine false positive), pure Watering rules, migration timestamps and committed migrations left unchanged, and Edge Functions that neither log raw errors nor read request bodies without a limit. Each finding says how to fix it. Committed migrations are those on `CHECK_BASE` (a git ref), else `origin/main`, else `main`. `scripts/check-db-types.mjs` fails when `src/data/database.types.ts` is stale.
 
-`pnpm install` turns on the pre-commit hook in `.githooks/` (it sets `core.hooksPath`), which runs `pnpm check`. `.github/workflows/check.yml` runs `pnpm check:all` on every push and pull request, so a change that breaks the website build fails it.
+`pnpm install` turns on the pre-commit hook in `.githooks/` (it sets `core.hooksPath`), which runs `pnpm check`. `.github/workflows/check.yml` runs `pnpm check:all` on every push and pull request, so a change that breaks the website build fails it. On a push to `main` that passes, its `deploy-web` job deploys the website (see "Website on Netlify").
 
 ## Reminders
 
@@ -168,6 +169,34 @@ pnpm exec supabase functions deploy care-suggestion --use-api
 ```
 
 `PERENUAL_API_URL` and `WIKIPEDIA_API_URL` point the function at other addresses, such as fakes. It answers `200 {suggestion}` (null when none is available), `400 {error: 'species_invalid'}`, `401` when not signed in, `502 {error: 'suggestion_failed'}` when a service failed and nothing was found, and `503 {error: 'not_configured'}` without `PERENUAL_API_KEY`.
+
+## Website on Netlify
+
+The website is live at https://zalivalko.netlify.app, on Netlify's free plan. Only `main` is deployed, and only after CI passes. There are no preview sites for branches or pull requests.
+
+How a deploy waits for CI:
+
+- `netlify.toml` sets `ignore = "exit 0"`, so Netlify skips every build a Git push would start (production, branch and Deploy Preview). Netlify never lets `ignore` cancel a build started by a build hook.
+- When `pnpm check:all` passes on a push to `main`, the `deploy-web` job in `.github/workflows/check.yml` POSTs to the site's build hook (the `NETLIFY_BUILD_HOOK` repo secret). Netlify then builds `main` and publishes it.
+- A build hook builds `main` as it is when Netlify starts, not a given commit. So the job calls the hook only if its commit is still the tip of `main`. If `main` has moved on, the newer commit's run deploys it once that commit passes.
+- Netlify's "Stop builds" setting doesn't work for this: it blocks build hooks too.
+
+`netlify.toml` also sets the build (`pnpm build:web` into `dist/`) and sends every address to `index.html`, so a reload or a shared link opens the app on that screen. Node comes from `.node-version` and pnpm from `packageManager`, as in CI. The build bakes in `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the site's Netlify environment variables (the same hosted project as the Android app).
+
+Run the wizard once, after `pnpm install:android` has set up the hosted Supabase project:
+
+```sh
+pnpm setup:web
+```
+
+1. Create the Netlify site from the GitHub repo `Rudman5/zalivalko`, branch `main`.
+2. Name it `zalivalko`, so its address is https://zalivalko.netlify.app.
+3. Set the two Supabase environment variables.
+4. Turn off branch deploys and Deploy Previews (Branches and deploy contexts).
+5. Add the build hook and store it as the GitHub secret `NETLIFY_BUILD_HOOK` (needs `gh auth login`).
+6. Start the first deploy, then sign in on the live site.
+
+Public values are remembered in `.env.web.local` (not committed). Without the `NETLIFY_BUILD_HOOK` secret, `deploy-web` fails on `main` so a skipped deploy doesn't go unnoticed. To redeploy by hand, POST to the hook (`curl -X POST -d '{}' <hook URL>`); the Deploys page's Trigger deploy may be skipped by `ignore`.
 
 ## Install on Android
 

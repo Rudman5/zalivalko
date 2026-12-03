@@ -12,15 +12,14 @@ jobs:
       # Committed migrations are compared with the branch a pull request merges into.
       CHECK_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'origin/main' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
+      # pnpm's version comes from package.json's packageManager, as on Netlify.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          version: 9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # The Supabase CLI is a devDependency; it runs local Supabase in the runner's Docker.
@@ -28,3 +27,29 @@ jobs:
       - run: pnpm check:all
       - if: always()
         run: pnpm db:stop --no-backup
+
+  # Netlify ignores Git pushes (netlify.toml), so this build hook is the only way main goes live.
+  deploy-web:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: deploy-web
+    steps:
+      - name: Start the Netlify production build
+        env:
+          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+        run: |
+          if [[ -z "$NETLIFY_BUILD_HOOK" ]]; then
+            echo "::error::The NETLIFY_BUILD_HOOK secret isn't set, so main wasn't deployed. Run pnpm setup:web (README, \"Website on Netlify\")."
+            exit 1
+          fi
+          # The hook builds main as it is when Netlify starts, so only the tip's own run calls it.
+          tip=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)
+          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+            echo "main has moved on to $tip; that commit's run deploys it once its checks pass."
+            exit 0
+          fi
+          curl --fail --silent --show-error -X POST -d '{}' \
+            "$NETLIFY_BUILD_HOOK?trigger_branch=main&trigger_title=CI+passed+on+${GITHUB_SHA::7}"
