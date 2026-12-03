@@ -18,7 +18,7 @@ import { PlantPhoto, usePhotoUrls } from '@/components/photos';
 import { Chips } from '@/components/plants';
 import { AskForReminders } from '@/components/reminders';
 import { Body, Button, ErrorText, TextButton, useColors } from '@/components/ui';
-import { RoundWaterButton, useWateringActions, WateredAll, wateredByName } from '@/components/watering';
+import { RoundWaterButton, type StillDuePlant, useWateringActions, WateredAll, wateredByName } from '@/components/watering';
 import type { Member } from '@/data/households';
 import { listPlants, type Plant } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
@@ -155,7 +155,7 @@ export default function AgendaScreen() {
     .filter((p) => filter === ALL || p.roomId === filter)
     .map((p) => toAgendaRow(p, roomNames, today, winter));
   const groups = agenda(rows, today, winter);
-  const digestStillDue = useDigestStillDue(data?.plants ?? [], pending, roomNames, today, winter);
+  const digestStillDue = useDigestStillDue({ plants: data?.plants ?? [], pending, roomNames, today, winter });
   const wide = width >= COLUMNS_FROM_WIDTH;
 
   function renderGroup(group: AgendaGroup) {
@@ -286,13 +286,19 @@ export default function AgendaScreen() {
  * The Plants of a tapped digest (the Agenda's address lists them, see web-worker.ts) that are
  * still overdue or due today, in every Room, for Watered all at the top.
  */
-function useDigestStillDue(
-  plants: Plant[],
-  pending: Parameters<typeof withPending>[1],
-  roomNames: Map<string, string>,
-  today: string,
-  winter: Winter,
-): { id: string; name: string }[] {
+function useDigestStillDue({
+  plants,
+  pending,
+  roomNames,
+  today,
+  winter,
+}: {
+  plants: Plant[];
+  pending: Parameters<typeof withPending>[1];
+  roomNames: Map<string, string>;
+  today: string;
+  winter: Winter;
+}): StillDuePlant[] {
   const param = useLocalSearchParams<{ [WATERED_ALL_PARAM]?: string }>()[WATERED_ALL_PARAM];
   if (!param) return [];
   const listed = new Set(param.split(','));
