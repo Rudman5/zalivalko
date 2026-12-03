@@ -1,7 +1,7 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 
 import { Body, Button, Card, ErrorText, Heading, Row, TextButton, useColors } from '@/components/ui';
 import {
@@ -104,7 +104,11 @@ export function ReminderSettingsEditor() {
       {permission && permission.status !== 'granted' ? (
         <>
           <Body muted>{ts.notificationsOff}</Body>
-          <Button title={ts.turnOnNotifications} variant="secondary" onPress={turnOn} />
+          {permission.canAskAgain || Platform.OS !== 'web' ? (
+            <Button title={ts.turnOnNotifications} variant="secondary" onPress={turnOn} />
+          ) : (
+            <Body muted>{ts.notificationsRefusedOnWeb}</Body>
+          )}
         </>
       ) : null}
     </>
@@ -168,7 +172,7 @@ export function ReminderStyleChooser() {
 }
 
 /**
- * Explains Reminders before Android's notification permission prompt. Shown on the Agenda once
+ * Explains Reminders before the notification permission prompt (Android's, or the browser's). Shown on the Agenda once
  * the Household has a Plant to be reminded about, until the Member answers.
  */
 export function AskForReminders() {

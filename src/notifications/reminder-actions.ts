@@ -75,13 +75,14 @@ export async function handleReminderAction(
 }
 
 /** Where tapping a Reminder itself takes the Member. */
-export type ReminderTapDestination = { to: 'plant'; plantId: string } | { to: 'agenda' };
+export type ReminderTapDestination = { to: 'plant'; plantId: string } | { to: 'agenda'; plantIds: string[] };
 
-/** A per-Plant Reminder opens its Plant; a digest opens the Agenda; anything else, nothing. */
+/** A per-Plant Reminder opens its Plant; a digest opens the Agenda (for its Plants); anything else, nothing. */
 export function reminderTapDestination(data: unknown): ReminderTapDestination | null {
   const reminder = asReminderData(data);
   if (reminder) return { to: 'plant', plantId: reminder.plantId };
-  return asDigestData(data) ? { to: 'agenda' } : null;
+  const digest = asDigestData(data);
+  return digest ? { to: 'agenda', plantIds: digest.plantIds } : null;
 }
 
 /** Queues a Watering of each Plant by the signed-in Member, dismisses the notification, sends. */

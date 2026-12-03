@@ -5,9 +5,9 @@
   "packageManager": "pnpm@9.15.0",
   "main": "index.ts",
   "scripts": {
-    "dev": "supabase start && node scripts/write-env-local.mjs && expo start --clear",
-    "start": "expo start",
-    "env:local": "node scripts/write-env-local.mjs",
+    "dev": "supabase start && node --no-warnings scripts/write-env-local.mjs && pnpm build:worker && expo start --clear",
+    "start": "pnpm build:worker && expo start",
+    "env:local": "node --no-warnings scripts/write-env-local.mjs",
     "vapid:keys": "node --no-warnings scripts/vapid-keys.mjs",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
@@ -23,7 +23,8 @@
     "check:rules": "node scripts/check-rules.mjs",
     "check:db-types": "node scripts/check-db-types.mjs",
     "check:all": "pnpm check && pnpm test && pnpm check:db-types && pnpm build:web",
-    "build:web": "expo export --platform web --output-dir dist",
+    "build:worker": "node scripts/build-service-worker.mjs",
+    "build:web": "pnpm build:worker && expo export --platform web --output-dir dist",
     "prepare": "git config core.hooksPath .githooks",
     "deploy:supabase": "scripts/deploy-supabase.sh",
     "build:android": "eas build --profile preview --platform android",
@@ -67,6 +68,7 @@
   "devDependencies": {
     "@types/react": "~19.3.0",
     "eas-cli": "^25.2.0",
+    "rolldown": "1.2.14",
     "supabase": "^2.121.0",
     "typescript": "~6.0.3",
     "vitest": "^5.0.5"
