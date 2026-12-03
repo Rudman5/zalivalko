@@ -14,12 +14,12 @@ jobs:
       # Committed migrations are compared with the branch a pull request merges into.
       CHECK_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'origin/main' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # pnpm's version comes from package.json's packageManager.
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -41,14 +41,16 @@ jobs:
       group: deploy-web
     env:
       # The hosted Supabase project and the Web Push public key, baked into the website (repo
-      # variables), and the Netlify token and site (repo secrets). pnpm setup:web sets them all.
+      # variables). The Netlify token and site (repo secrets) are given only to the steps that
+      # need them, never to the install or build. pnpm setup:web sets them all.
       EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
       EXPO_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.EXPO_PUBLIC_VAPID_PUBLIC_KEY }}
-      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
     steps:
       - name: Check the deploy settings
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
         run: |
           missing=()
           for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_VAPID_PUBLIC_KEY NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID; do
@@ -58,24 +60,34 @@ jobs:
             echo "::error::Not set: ${missing[*]}, so main wasn't deployed. Run pnpm setup:web (README, \"Website on Netlify\")."
             exit 1
           fi
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build and deploy this commit, if it is still the tip of main
+      - name: Is this commit still the tip of main?
+        id: tip
         run: |
           # A slower run for an older commit must not replace a newer deploy, so only the tip's
           # own run deploys. If main has moved on, that commit's run deploys it once it passes.
           tip=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)
-          if [[ "$tip" != "$GITHUB_SHA" ]]; then
+          if [[ "$tip" == "$GITHUB_SHA" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
             echo "main has moved on to $tip; that commit's run deploys it once its checks pass."
-            exit 0
           fi
-          pnpm build:web
-          # Netlify CLI pinned to an exact version. It reads NETLIFY_AUTH_TOKEN and
-          # NETLIFY_SITE_ID from the environment, and netlify.toml's redirects.
+      - name: Build this commit
+        if: steps.tip.outputs.deploy == 'true'
+        run: pnpm build:web
+      - name: Deploy it to production
+        if: steps.tip.outputs.deploy == 'true'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        # Netlify CLI pinned to an exact version. It reads NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID
+        # from the environment, and netlify.toml's redirects.
+        run: |
           pnpm --package=netlify-cli@27.20.1 dlx netlify deploy --prod --no-build --dir dist \
             --message "CI on main: $GITHUB_SHA"
