@@ -127,7 +127,7 @@ export async function sendReminders({ db, push, now }: SendOptions): Promise<{ s
     return devices.map((device) => ({ index, device, expo, web }));
   });
 
-  const outcomes = await deliver(push, deliveries);
+  const outcomes = await deliver<PushMessage, WebPushPayload>(push, deliveries);
   const gone = deliveries.filter((_, i) => outcomes[i] === 'gone').map((d) => d.device.token);
   const byReminder: Outcome[][] = toSend.map(() => []);
   deliveries.forEach(({ index }, i) => byReminder[index].push(outcomes[i]));

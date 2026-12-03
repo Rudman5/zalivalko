@@ -9,6 +9,12 @@ export const REMINDER_CATEGORY = 'reminder';
 /** The notification category of a digest, with its Watered all button. */
 export const DIGEST_CATEGORY = 'digest';
 
+/** The kinds of device Reminders reach: the app through Expo push, browsers through Web Push. */
+export type DevicePlatform = 'android' | 'ios' | 'web';
+
+/** A device Expo push reaches, by its push token. */
+export type ExpoPlatform = Exclude<DevicePlatform, 'web'>;
+
 /** A per-Plant Reminder: its Plant, and the Member's day it was sent for (`YYYY-MM-DD`). */
 export type ReminderData = { type: 'reminder'; plantId: string; day: string };
 

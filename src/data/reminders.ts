@@ -1,3 +1,4 @@
+import type { DevicePlatform, ExpoPlatform } from '../notifications/payloads.ts';
 import type { Client } from './households.ts';
 
 // The signed-in Member's Reminder settings and the devices their Reminders are pushed to.
@@ -85,10 +86,10 @@ export async function setMyReminderStyle(client: Client, style: ReminderStyle): 
 }
 
 /** An Expo device, by its push token. */
-export type Device = { token: string; platform: 'android' | 'ios' };
+export type Device = { token: string; platform: ExpoPlatform };
 
 /** A registered device. A browser's token is its push subscription's endpoint. */
-export type RegisteredDevice = { token: string; platform: 'android' | 'ios' | 'web' };
+export type RegisteredDevice = { token: string; platform: DevicePlatform };
 
 /** A browser's push subscription, as `PushSubscription.toJSON()` gives it. */
 export type WebPushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
@@ -125,7 +126,7 @@ export async function unregisterDevice(client: Client, token: string): Promise<v
 export async function listMyDevices(client: Client): Promise<RegisteredDevice[]> {
   const { data, error } = await client.from('devices').select('token, platform').order('updated_at');
   if (error) fail(error);
-  return data.map((d) => ({ token: d.token, platform: d.platform as RegisteredDevice['platform'] }));
+  return data.map((d) => ({ token: d.token, platform: d.platform as DevicePlatform }));
 }
 
 /** A Tomorrow tap: no Reminder for the Plant on the Member's days up to `through`. */

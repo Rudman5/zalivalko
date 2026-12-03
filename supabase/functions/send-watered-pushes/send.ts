@@ -63,7 +63,7 @@ export async function sendWateredPushes({ db, push }: SendWateredPushesOptions):
     return watering.devices.map((device) => ({ watering, device, expo, web }));
   });
 
-  const outcomes = await deliver(push, deliveries);
+  const outcomes = await deliver<WateredPushMessage, WateredWebPayload>(push, deliveries);
   const sent = outcomes.filter((o) => o === 'delivered').length;
   const gone = deliveries.filter((_, i) => outcomes[i] === 'gone').map((d) => d.device.token);
   const byWatering = new Map<string, Outcome[]>();

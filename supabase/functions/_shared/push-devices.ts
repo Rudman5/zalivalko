@@ -3,6 +3,7 @@
 //
 // Only relative imports, so the Edge Functions (Deno) and the integration tests (Node) run the
 // same code.
+import type { ExpoPlatform } from '../../../src/notifications/payloads.ts';
 import { deviceGone, EXPO_PUSH_URL, type ExpoPush, sendPushes } from './expo-push.ts';
 import { sendWebPush, type Vapid, type WebPush } from './web-push.ts';
 
@@ -11,17 +12,21 @@ import { sendWebPush, type Vapid, type WebPush } from './web-push.ts';
  * token is its push subscription's endpoint; p256dh and auth are the subscription's keys.
  */
 export type PushDevice =
-  | { platform: 'android' | 'ios'; token: string }
+  | { platform: ExpoPlatform; token: string }
   | { platform: 'web'; token: string; p256dh: string; auth: string };
 
 /** Where to push: Expo, and Web Push if its VAPID keys are set (else browsers get nothing). */
 export type Pushes = { expo: ExpoPush; web: WebPush | null };
 
 /**
- * One push to one device: `expo` is the Expo message without `to`, `web` the JSON payload a
- * browser gets. Each platform takes only its own.
+ * One push to one device: `expo` is the Expo message (`Message`) without `to`, `web` the JSON
+ * payload a browser gets. Each platform takes only its own.
  */
-export type Delivery = { device: PushDevice; expo: object; web: unknown };
+export type Delivery<Message extends { to: string }, WebPayload> = {
+  device: PushDevice;
+  expo: Omit<Message, 'to'>;
+  web: WebPayload;
+};
 
 /**
  * What became of one push. delivered: the push service took it. gone: the device no longer
@@ -32,7 +37,10 @@ export type Delivery = { device: PushDevice; expo: object; web: unknown };
 export type Outcome = 'delivered' | 'gone' | 'unreachable' | 'refused' | 'left out';
 
 /** Sends each delivery to its device; returns its outcome, in order. Never throws. */
-export async function deliver(push: Pushes, deliveries: readonly Delivery[]): Promise<Outcome[]> {
+export async function deliver<Message extends { to: string }, WebPayload>(
+  push: Pushes,
+  deliveries: readonly Delivery<Message, WebPayload>[],
+): Promise<Outcome[]> {
   const outcomes: Outcome[] = deliveries.map(() => 'left out');
 
   const expo = deliveries.flatMap((d, i) => (d.device.platform === 'web' ? [] : [i]));
