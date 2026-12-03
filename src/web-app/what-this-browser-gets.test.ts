@@ -11,6 +11,18 @@ const DESKTOP_CHROME =
 const ANDROID_CHROME =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
+// Other browsers and in-app browsers on an iPhone: none of them can add to the Home Screen.
+const IPHONE_CHROME =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1';
+const IPHONE_FIREFOX =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15';
+const IPHONE_EDGE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/131.0.2903.68 Mobile/15E148 Safari/605.1.15';
+const IPHONE_INSTAGRAM =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 357.0.0.25.101 (iPhone15,2; iOS 17_5; en_GB; en; scale=3.00; 1179x2556; 659385614)';
+const IPHONE_FACEBOOK =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/489.0.0.47.106;FBBV/663023404;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/17.5;FBSS/3;FBID/phone;FBLC/en_GB;FBOP/5]';
+
 function report(overrides: Partial<BrowserReport>): BrowserReport {
   return { userAgent: IPHONE_SAFARI, maxTouchPoints: 5, standalone: false, webPush: true, ...overrides };
 }
@@ -18,6 +30,12 @@ function report(overrides: Partial<BrowserReport>): BrowserReport {
 describe('what this browser gets', () => {
   it('shows iPhone Safari, outside the Home Screen, the install guide', () => {
     expect(whatThisBrowserGets(report({ standalone: false, webPush: false }))).toBe('install guide');
+  });
+
+  it('asks other iPhone browsers and in-app browsers to open the page in Safari', () => {
+    for (const userAgent of [IPHONE_CHROME, IPHONE_FIREFOX, IPHONE_EDGE, IPHONE_INSTAGRAM, IPHONE_FACEBOOK]) {
+      expect(whatThisBrowserGets(report({ userAgent })), userAgent).toBe('open in Safari');
+    }
   });
 
   it('gives the iPhone Home Screen app with web push Reminders', () => {

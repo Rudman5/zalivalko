@@ -327,6 +327,11 @@ export const strings = {
       'Open Zalivalko from your Home Screen and sign in.',
     ],
   },
+  // Other iPhone and iPad browsers, and apps' in-app browsers: only Safari adds to the Home Screen.
+  openInSafari: {
+    title: 'Open this page in Safari to add Zalivalko to your Home Screen',
+    body: 'Only Safari can add Zalivalko to the Home Screen, where it can send you Reminders. Copy this address and open it in Safari:',
+  },
   reminders: {
     // The notification itself.
     title: (plant: string) => `Water ${plant}`,
