@@ -93,8 +93,8 @@ export const FAKE_WEB_PUSH_ORIGIN = 'https://fcm.googleapis.com';
  * A fake push service for browsers subscribed at `FAKE_WEB_PUSH_ORIGIN/fcm/send/<id>`, served
  * on a local port. Its `fetch` sends there what the sender addresses to that origin, and
  * refuses anything else, so nothing reaches the real service. Answers 410 Gone for
- * subscriptions in `gone`, 503 to everything while not `reachable`, and 403 to a bad VAPID
- * authorisation.
+ * subscriptions in `gone`, 400 to subscriptions in `refusing` (a push it won't take), 503 to
+ * everything while not `reachable`, and 403 to a bad VAPID authorisation.
  */
 export async function startFakeWebPush(vapidPublicKey: string) {
   const browsers = new Map<string, Browser>();
@@ -102,6 +102,7 @@ export async function startFakeWebPush(vapidPublicKey: string) {
     received: [] as WebPushReceived[],
     refused: [] as string[],
     gone: new Set<string>(),
+    refusing: new Set<string>(),
     reachable: true,
   };
   const server: Server = createServer((req, res) => {
@@ -112,6 +113,7 @@ export async function startFakeWebPush(vapidPublicKey: string) {
       const browser = browsers.get(endpoint);
       if (!state.reachable) return void res.writeHead(503).end();
       if (!browser || state.gone.has(endpoint)) return void res.writeHead(410).end();
+      if (state.refusing.has(endpoint)) return void res.writeHead(400).end();
       const vapid = await verifyVapid(req.headers.authorization ?? null, FAKE_WEB_PUSH_ORIGIN, vapidPublicKey);
       if (!vapid.ok || req.headers['content-encoding'] !== 'aes128gcm' || !req.headers.ttl) {
         state.refused.push(vapid.ok ? 'bad headers' : vapid.reason);
@@ -142,6 +144,7 @@ export async function startFakeWebPush(vapidPublicKey: string) {
       state.received = [];
       state.refused = [];
       state.gone = new Set();
+      state.refusing = new Set();
       state.reachable = true;
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),

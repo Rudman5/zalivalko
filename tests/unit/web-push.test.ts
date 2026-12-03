@@ -78,16 +78,23 @@ describe('sending a Web Push', () => {
     expect((await sendTo(410)).result).toBe('gone');
   });
 
-  it('says it failed when the push service refuses or cannot be reached', async () => {
-    expect((await sendTo(429)).result).toBe('failed');
-    expect((await sendTo(500)).result).toBe('failed');
-    expect((await sendTo('unreachable')).result).toBe('failed');
+  it('says the push service could not be reached when the network fails or it answers 5xx', async () => {
+    expect((await sendTo(500)).result).toBe('unreachable');
+    expect((await sendTo(503)).result).toBe('unreachable');
+    expect((await sendTo('unreachable')).result).toBe('unreachable');
+  });
+
+  it('says the push service refused the push when it answers any other 4xx', async () => {
+    expect((await sendTo(400)).result).toBe('refused');
+    expect((await sendTo(403)).result).toBe('refused');
+    expect((await sendTo(413)).result).toBe('refused');
+    expect((await sendTo(429)).result).toBe('refused');
   });
 
   it('does not send to an endpoint outside the allowed push services', async () => {
     const { result, request } = await sendTo(201, 'https://attacker.example/push');
 
-    expect(result).toBe('failed');
+    expect(result).toBe('refused');
     expect(request).toBeUndefined();
   });
 });

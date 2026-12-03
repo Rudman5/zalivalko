@@ -20,7 +20,10 @@ import { admin, resetData, signInAsNewPerson } from './helpers.ts';
 
 const FAKE_PUSH_PORT = 48601;
 let received: WateredPushMessage[] = [];
-let reachable = true;
+/** 200 with a ticket per message, 503 (Expo down), or 400 (Expo refuses the whole request). */
+let expoAnswers: 200 | 503 | 400 = 200;
+/** Tokens Expo refuses a push for, with an error other than DeviceNotRegistered. */
+let refusedTokens = new Set<string>();
 let server: Server;
 const pushUrl = `http://127.0.0.1:${FAKE_PUSH_PORT}/--/api/v2/push/send`;
 
@@ -29,14 +32,22 @@ beforeAll(async () => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
-      if (!reachable) {
-        res.writeHead(503).end();
+      if (expoAnswers !== 200) {
+        res.writeHead(expoAnswers).end();
         return;
       }
       const messages = JSON.parse(body) as WateredPushMessage[];
       received.push(...messages);
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ data: messages.map(() => ({ status: 'ok', id: crypto.randomUUID() })) }));
+      res.end(
+        JSON.stringify({
+          data: messages.map((m) =>
+            refusedTokens.has(m.to)
+              ? { status: 'error', message: 'too many', details: { error: 'MessageRateExceeded' } }
+              : { status: 'ok', id: crypto.randomUUID() },
+          ),
+        }),
+      );
     });
   });
   await new Promise<void>((resolve) => server.listen(FAKE_PUSH_PORT, '127.0.0.1', resolve));
@@ -55,7 +66,8 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetData();
   received = [];
-  reachable = true;
+  expoAnswers = 200;
+  refusedTokens = new Set();
   webPush.reset();
 });
 
@@ -64,8 +76,11 @@ afterEach(() => {
   expect(webPush.state.refused).toEqual([]);
 });
 
-function run() {
-  return sendWateredPushes({ db: admin, push: { expo: { url: pushUrl }, web: { vapid, fetch: webPush.fetch } } });
+function run({ withVapid = true } = {}) {
+  return sendWateredPushes({
+    db: admin,
+    push: { expo: { url: pushUrl }, web: withVapid ? { vapid, fetch: webPush.fetch } : null },
+  });
 }
 
 /** Ana, Bor and Cene share a flat with a Fern; each has registered their phone, Bor a tablet too. */
@@ -150,12 +165,37 @@ describe('a Watering', () => {
     const { ana, fern } = await flatWithAFern();
     await waterPlant(ana.client, fern.id);
 
-    reachable = false;
+    expoAnswers = 503;
     expect(await run()).toEqual({ sent: 0 });
-    reachable = true;
+    expoAnswers = 200;
     expect(await run()).toEqual({ sent: 3 });
 
     expect(received.every((m) => m.data.plantId === fern.id)).toBe(true);
+  });
+
+  it('is dropped, not retried, when Expo push refuses the request', async () => {
+    const { ana, fern } = await flatWithAFern();
+    await waterPlant(ana.client, fern.id);
+
+    expoAnswers = 400;
+    expect(await run()).toEqual({ sent: 0 });
+    expoAnswers = 200;
+    expect(await run()).toEqual({ sent: 0 });
+
+    expect(received).toEqual([]);
+  });
+
+  it('is dropped, not retried, when Expo push refuses every device’s push', async () => {
+    const { ana, fern } = await flatWithAFern();
+    refusedTokens = new Set(['ExponentPushToken[bor-phone]', 'ExponentPushToken[bor-tablet]', 'ExponentPushToken[cene-phone]']);
+    await waterPlant(ana.client, fern.id);
+
+    expect(await run()).toEqual({ sent: 0 });
+    refusedTokens = new Set();
+    received = [];
+    expect(await run()).toEqual({ sent: 0 });
+
+    expect(received).toEqual([]);
   });
 
   it('is not pushed once undone', async () => {
@@ -298,5 +338,53 @@ describe('a Watering, for a Member’s browser', () => {
     expect(await run()).toEqual({ sent: 0 });
 
     expect(webPush.state.received).toHaveLength(1);
+  });
+
+  /** Leaves Cene's iPhone as the only device the Fern's Watering by Ana goes to. */
+  async function onlyCenesIphone({ bor, cene, fern }: Awaited<ReturnType<typeof flatWithAFern>>) {
+    for (const member of [bor, cene]) {
+      for (const { token } of await listMyDevices(member.client)) await admin.from('devices').delete().eq('token', token);
+    }
+    const iphone = await cenesIphone(cene);
+    await remindedOn(cene.id, fern.id, dayIn('UTC'));
+    return iphone;
+  }
+
+  it('is dropped, not retried, when the push service refuses it', async () => {
+    const flat = await flatWithAFern();
+    const iphone = await onlyCenesIphone(flat);
+    webPush.state.refusing.add(iphone);
+    await waterPlant(flat.ana.client, flat.fern.id);
+
+    expect(await run()).toEqual({ sent: 0 });
+    webPush.state.refusing.delete(iphone);
+    expect(await run()).toEqual({ sent: 0 });
+
+    expect(webPush.state.received).toEqual([]);
+    // A refusal isn't a gone subscription: the browser stays registered.
+    expect(await listMyDevices(flat.cene.client)).toEqual([{ token: iphone, platform: 'web' }]);
+  });
+
+  it('leaves browsers out, without retrying, while Web Push has no VAPID keys', async () => {
+    const flat = await flatWithAFern();
+    await onlyCenesIphone(flat);
+    await waterPlant(flat.ana.client, flat.fern.id);
+
+    expect(await run({ withVapid: false })).toEqual({ sent: 0 });
+    expect(await run()).toEqual({ sent: 0 });
+
+    expect(webPush.state.received).toEqual([]);
+  });
+
+  it('still retries an unreachable Expo push while Web Push has no VAPID keys', async () => {
+    const { ana, cene, fern } = await flatWithAFern();
+    await cenesIphone(cene);
+    await remindedOn(cene.id, fern.id, dayIn('UTC'));
+    await waterPlant(ana.client, fern.id);
+
+    expoAnswers = 503;
+    expect(await run({ withVapid: false })).toEqual({ sent: 0 });
+    expoAnswers = 200;
+    expect(await run({ withVapid: false })).toEqual({ sent: 3 });
   });
 });

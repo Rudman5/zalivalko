@@ -38,8 +38,12 @@ export type WebPush = {
   fetch?: typeof fetch;
 };
 
-/** delivered: the push service took the message. gone: the subscription no longer exists. */
-export type WebPushResult = 'delivered' | 'gone' | 'failed';
+/**
+ * delivered: the push service took the message. gone: the subscription no longer exists (404 or
+ * 410). unreachable: a network error or a 5xx, worth trying again. refused: any other answer, or
+ * not sent at all; trying again would be refused the same way.
+ */
+export type WebPushResult = 'delivered' | 'gone' | 'unreachable' | 'refused';
 
 const RECORD_SIZE = 4096;
 const DEFAULT_TTL_SECONDS = 12 * 3600;
@@ -47,16 +51,19 @@ const JWT_LIFETIME_SECONDS = 12 * 3600; // push services refuse more than 24 hou
 
 /**
  * Encrypts `payload` and posts it to the subscription's push service. Never throws. An
- * endpoint outside the allowed push services is not sent to (failed, not gone).
+ * endpoint outside the allowed push services is not sent to (refused, not gone).
+ *
+ * Raw fetch, not fetchJson: see CODING_STANDARDS.md, "Push senders". The endpoint is a secret
+ * address, so no log line here ever names it.
  */
 export async function sendWebPush(push: WebPush, subscription: WebPushSubscription, payload: string): Promise<WebPushResult> {
   if (!isPushServiceEndpoint(subscription.endpoint, push.hosts ?? WEB_PUSH_HOSTS)) {
     console.error('Not sending a Web Push to an endpoint outside the known push services');
-    return 'failed';
+    return 'refused';
   }
+  let request: RequestInit;
   try {
-    const body = await encryptPayload(subscription, new TextEncoder().encode(payload));
-    const response = await (push.fetch ?? fetch)(subscription.endpoint, {
+    request = {
       method: 'POST',
       headers: {
         authorization: await vapidAuthorization(push.vapid, new URL(subscription.endpoint).origin),
@@ -65,18 +72,25 @@ export async function sendWebPush(push: WebPush, subscription: WebPushSubscripti
         ttl: String(push.ttlSeconds ?? DEFAULT_TTL_SECONDS),
         urgency: 'high',
       },
-      body,
-    });
-    await response.body?.cancel();
-    if (response.ok) return 'delivered';
-    if (response.status === 404 || response.status === 410) return 'gone';
-    console.error(`A Web Push service answered ${response.status}`);
-    return 'failed';
+      body: await encryptPayload(subscription, new TextEncoder().encode(payload)),
+    };
   } catch (e) {
-    // The endpoint is a secret address: never log it.
-    console.error(`A Web Push service couldn't be reached: ${e instanceof Error ? e.name : 'unknown error'}`);
-    return 'failed';
+    // Bad keys or too large a payload: the same again next time.
+    console.error(`A Web Push couldn't be prepared: ${e instanceof Error ? e.message : 'unknown error'}`);
+    return 'refused';
   }
+  let response: Response;
+  try {
+    response = await (push.fetch ?? fetch)(subscription.endpoint, request);
+  } catch (e) {
+    console.error(`A Web Push service couldn't be reached: ${e instanceof Error ? e.name : 'unknown error'}`);
+    return 'unreachable';
+  }
+  await response.body?.cancel();
+  if (response.ok) return 'delivered';
+  if (response.status === 404 || response.status === 410) return 'gone';
+  console.error(`A Web Push service answered ${response.status}`);
+  return response.status >= 500 ? 'unreachable' : 'refused';
 }
 
 /** Whether `endpoint` is an https address, with no port or credentials, at an allowed host. */

@@ -6,9 +6,11 @@
 //
 // The Watering rules' Reminder plan decides what to send, leaving out Members who paused their
 // Reminders and the Plants each Member Muted. Each Reminder is first claimed in
-// reminders_sent (Member, Plant, Member's day), so overlapping runs never send it twice; a
-// claim whose push reached none of the Member's devices, of either kind, is released, so the
-// next run retries. A device its push service says is gone is forgotten.
+// reminders_sent (Member, Plant, Member's day), so overlapping runs never send it twice. A
+// claim whose push reached none of the Member's devices, of either kind, because a push service
+// couldn't be reached is released, so the next run retries; one push services refused stays
+// claimed (logged, not sent again today), and browsers are left out while Web Push has no VAPID
+// keys. A device its push service says is gone is forgotten.
 // A Member who chose the digest gets one notification a day listing their due Plants, each
 // claimed on its own the same way, with the Watered all button.
 import {
@@ -20,7 +22,7 @@ import {
 } from '../../../src/notifications/payloads.ts';
 import { strings } from '../../../src/strings.ts';
 import { call, type RpcDatabase } from '../_shared/database.ts';
-import { deliver, type PushDevice, type Pushes } from '../_shared/push-devices.ts';
+import { deliver, type Outcome, type PushDevice, type Pushes, worthRetrying } from '../_shared/push-devices.ts';
 import {
   reminderPlan,
   type Reminder,
@@ -127,18 +129,15 @@ export async function sendReminders({ db, push, now }: SendOptions): Promise<{ s
     return devices.map((device) => ({ index, device, expo, web }));
   });
 
-  const delivered = new Set<number>();
-  const gone: string[] = [];
   const outcomes = await deliver(push, deliveries);
-  deliveries.forEach(({ index, device }, i) => {
-    if (outcomes[i] === 'delivered') delivered.add(index);
-    else if (outcomes[i] === 'gone') gone.push(device.token);
-  });
+  const gone = deliveries.filter((_, i) => outcomes[i] === 'gone').map((d) => d.device.token);
+  const byReminder: Outcome[][] = toSend.map(() => []);
+  deliveries.forEach(({ index }, i) => byReminder[index].push(outcomes[i]));
 
   if (gone.length > 0) await call(db, 'forget_devices', { tokens: gone });
-  const failed = toSend.filter((_, index) => !delivered.has(index)).flatMap((p) => toKeys(p.reminder));
-  await call(db, 'release_reminders', { reminders: [...failed, ...givenBack] });
-  return { sent: delivered.size };
+  const retry = toSend.filter((_, index) => worthRetrying(byReminder[index])).flatMap((p) => toKeys(p.reminder));
+  await call(db, 'release_reminders', { reminders: [...retry, ...givenBack] });
+  return { sent: byReminder.filter((o) => o.includes('delivered')).length };
 }
 
 type Key = { memberId: string; plantId: string; day: string };

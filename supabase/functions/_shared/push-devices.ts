@@ -23,23 +23,32 @@ export type Pushes = { expo: ExpoPush; web: WebPush | null };
  */
 export type Delivery = { device: PushDevice; expo: object; web: unknown };
 
-/** delivered: the push service took it. gone: the device no longer exists; forget it. */
-export type Outcome = 'delivered' | 'gone' | 'failed';
+/**
+ * What became of one push. delivered: the push service took it. gone: the device no longer
+ * exists; forget it. unreachable: the push service couldn't be reached (a network error or a
+ * 5xx); try again later. refused: the push service won't take it (logged); trying again would
+ * be refused the same way. left out: a browser, while Web Push has no VAPID keys.
+ */
+export type Outcome = 'delivered' | 'gone' | 'unreachable' | 'refused' | 'left out';
 
 /** Sends each delivery to its device; returns its outcome, in order. Never throws. */
 export async function deliver(push: Pushes, deliveries: readonly Delivery[]): Promise<Outcome[]> {
-  const outcomes: Outcome[] = deliveries.map(() => 'failed');
+  const outcomes: Outcome[] = deliveries.map(() => 'left out');
 
   const expo = deliveries.flatMap((d, i) => (d.device.platform === 'web' ? [] : [i]));
-  const tickets = await sendPushes(
+  const answers = await sendPushes(
     push.expo,
     expo.map((i) => ({ ...deliveries[i].expo, to: deliveries[i].device.token })),
   );
   expo.forEach((i, j) => {
-    const ticket = tickets[j];
-    if (ticket?.status === 'ok') outcomes[i] = 'delivered';
-    else if (deviceGone(ticket)) outcomes[i] = 'gone';
-    else if (ticket) console.error(`Expo refused a push: ${ticket.message}`);
+    const answer = answers[j];
+    if (typeof answer === 'string') outcomes[i] = answer;
+    else if (answer.status === 'ok') outcomes[i] = 'delivered';
+    else if (deviceGone(answer)) outcomes[i] = 'gone';
+    else {
+      console.error(`Expo refused a push: ${answer.message}`);
+      outcomes[i] = 'refused';
+    }
   });
 
   const web = deliveries.flatMap((d, i) => (d.device.platform === 'web' ? [i] : []));
@@ -58,6 +67,15 @@ export async function deliver(push: Pushes, deliveries: readonly Delivery[]): Pr
     );
   }
   return outcomes;
+}
+
+/**
+ * Whether something pushed to several devices should be tried again on the next run: no device
+ * got it, and a push service couldn't be reached for at least one. Refusals and devices left
+ * out don't count, so a push no service will ever take isn't sent again and again.
+ */
+export function worthRetrying(outcomes: readonly Outcome[]): boolean {
+  return !outcomes.includes('delivered') && outcomes.includes('unreachable');
 }
 
 /**
