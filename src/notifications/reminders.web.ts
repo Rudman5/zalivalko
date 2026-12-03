@@ -1,7 +1,7 @@
 // Reminders on the website, through Web Push: the browser's notification permission, its push
 // subscription registered against the Member, and opening a Plant (or, for a digest, the Agenda
 // with Watered all) when the service worker says a Reminder was tapped. The same interface as
-// reminders.ts. Only the Home Screen app on an iPhone or iPad gets Reminders (thisDeviceGets);
+// reminders.ts. Only the Home Screen app on an iPhone or iPad gets Reminders (getsReminders);
 // elsewhere this registers the service worker and nothing more.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 
 import { registerWebDevice, unregisterDevice } from '@/data/reminders';
 import { supabase } from '@/lib/supabase';
-import { thisDeviceGets } from '@/web-app/this-device';
+import { getsReminders } from '@/web-app/gets-reminders';
 
 import type * as Native from './reminders';
 import { ASK_DISMISSED_KEY, syncTimeZone } from './reminders-shared';
@@ -76,7 +76,7 @@ async function subscription(key: Uint8Array<ArrayBuffer>): Promise<PushSubscript
 
 /** Registers this browser's push subscription for the signed-in Member, if permission was given. */
 export const registerThisDevice: typeof Native.registerThisDevice = async () => {
-  if (thisDeviceGets !== 'reminders' || !hasNotifications || !hasServiceWorker) return;
+  if (!getsReminders || !hasNotifications || !hasServiceWorker) return;
   if (Notification.permission !== 'granted') return;
   const key = applicationServerKey();
   // A build without the key can't subscribe: the website then has no Reminders.
@@ -149,7 +149,7 @@ export const useOpenPlantFromReminder: typeof Native.useOpenPlantFromReminder = 
 export const useShouldAskForReminders: typeof Native.useShouldAskForReminders = () => {
   const [ask, setAsk] = useState(false);
   useEffect(() => {
-    if (thisDeviceGets !== 'reminders' || !hasNotifications) return;
+    if (!getsReminders || !hasNotifications) return;
     AsyncStorage.getItem(ASK_DISMISSED_KEY)
       .then((dismissed) => setAsk(Notification.permission === 'default' && dismissed === null))
       .catch(() => {});

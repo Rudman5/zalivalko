@@ -32,6 +32,7 @@ import { useMyHousehold } from '@/households/my-household';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 import { daysInMonth, type MonthDay, type Winter } from '@/watering-rules';
+import { WithReminders } from '@/web-app/gets-reminders';
 import { thisDeviceGets } from '@/web-app/this-device';
 
 const t = strings.settings;
@@ -76,14 +77,13 @@ export default function SettingsScreen() {
       <Heading>{t.yourName}</Heading>
       <DisplayNameEditor current={displayName ?? ''} onSaved={refresh} />
 
-      {thisDeviceGets === 'reminders' ? (
-        <>
-          <Heading>{t.reminders}</Heading>
-          <ReminderSettingsEditor />
-          <ReminderStyleChooser />
-          <PauseReminders />
-        </>
-      ) : thisDeviceGets === 'reminders need iOS update' ? (
+      <WithReminders>
+        <Heading>{t.reminders}</Heading>
+        <ReminderSettingsEditor />
+        <ReminderStyleChooser />
+        <PauseReminders />
+      </WithReminders>
+      {thisDeviceGets === 'reminders need iOS update' ? (
         <>
           <Heading>{t.reminders}</Heading>
           <Body muted>{t.remindersNeedIOSUpdate}</Body>

@@ -41,7 +41,7 @@ import {
   type AgendaPlant,
   type Winter,
 } from '@/watering-rules';
-import { thisDeviceGets } from '@/web-app/this-device';
+import { WithReminders } from '@/web-app/gets-reminders';
 
 const t = strings.agenda;
 const ALL = 'all';
@@ -248,7 +248,9 @@ export default function AgendaScreen() {
                 <Body muted>{t.noPlants}</Body>
               ) : (
                 <>
-                  {thisDeviceGets === 'reminders' ? <AskForReminders /> : null}
+                  <WithReminders>
+                    <AskForReminders />
+                  </WithReminders>
                   <Chips
                     label={t.filterLabel}
                     options={[
