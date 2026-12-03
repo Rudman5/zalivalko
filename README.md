@@ -4,7 +4,7 @@ A mobile app that reminds a Household when each of its houseplants needs waterin
 
 ## Requirements
 
-Node 24 (`.node-version`), pnpm 9 (`packageManager` in `package.json`), Docker Desktop (running). CI and Netlify read the same two versions. On the phone: a development build of Zalivalko (push and Reminder buttons don't work in Expo Go), or the installed preview build to try it against the hosted project. See "Install on Android".
+Node 24 (`.node-version`), pnpm 9 (`packageManager` in `package.json`), Docker Desktop (running). CI reads the same two versions. On the phone: a development build of Zalivalko (push and Reminder buttons don't work in Expo Go), or the installed preview build to try it against the hosted project. See "Install on Android".
 
 ```sh
 pnpm install
@@ -176,31 +176,30 @@ pnpm exec supabase functions deploy care-suggestion --use-api
 
 ## Website on Netlify
 
-The website is live at https://zalivalko.netlify.app, on Netlify's free plan. Only `main` is deployed, and only after CI passes. There are no preview sites for branches or pull requests.
+The website is live at https://zalivalko.netlify.app, on Netlify's free plan. Only `main` is deployed, and only the commit CI checked. There are no preview sites for branches or pull requests.
 
 How a deploy waits for CI:
 
-- `netlify.toml` sets `ignore = "exit 0"`, so Netlify skips every build a Git push would start (production, branch and Deploy Preview). Netlify never lets `ignore` cancel a build started by a build hook.
-- When `pnpm check:all` passes on a push to `main`, the `deploy-web` job in `.github/workflows/check.yml` POSTs to the site's build hook (the `NETLIFY_BUILD_HOOK` repo secret). Netlify then builds `main` and publishes it.
-- A build hook builds `main` as it is when Netlify starts, not a given commit. So the job calls the hook only if its commit is still the tip of `main`. If `main` has moved on, the newer commit's run deploys it once that commit passes.
-- Netlify's "Stop builds" setting doesn't work for this: it blocks build hooks too.
+- Netlify never builds: the site's builds are stopped, so no push, branch or pull request starts one.
+- When `pnpm check:all` passes on `main`, the `deploy-web` job in `.github/workflows/check.yml` checks out that same commit, runs `pnpm build:web` with the production build variables, and uploads `dist/` with `netlify deploy --prod --no-build --dir dist`. The Netlify CLI is pinned to an exact version (`pnpm --package=netlify-cli@<version> dlx netlify`). The deploy's message is `CI on main: <SHA>`, so the Deploys page names the commit that is live.
+- A slower run for an older commit must not replace a newer deploy, so the job deploys only if its commit is still the tip of `main`. If `main` has moved on, the newer commit's run deploys it once that commit passes. Runs of the job never overlap.
+- The job reads the repo secrets `NETLIFY_AUTH_TOKEN` (a Netlify personal access token) and `NETLIFY_SITE_ID`, and the repo variables `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `EXPO_PUBLIC_VAPID_PUBLIC_KEY` that the build bakes in (the same hosted project as the Android app). If any is missing, it fails, so a skipped deploy doesn't go unnoticed.
 
-`netlify.toml` also sets the build (`pnpm build:web` into `dist/`) and sends every address to `index.html`, so a reload or a shared link opens the app on that screen. Node comes from `.node-version` and pnpm from `packageManager`, as in CI. The build bakes in `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the site's Netlify environment variables (the same hosted project as the Android app), and `EXPO_PUBLIC_VAPID_PUBLIC_KEY` once Reminders go live; without it the website has no Reminders.
+`netlify.toml` names `dist/` and sends every address to `index.html`, so a reload or a shared link opens the app on that screen; the CLI uploads those redirects with the files.
 
-Run the wizard once, after `pnpm install:android` has set up the hosted Supabase project:
+Run the wizard once, after `pnpm install:android` has set up the hosted Supabase project (it needs `gh auth login`):
 
 ```sh
 pnpm setup:web
 ```
 
-1. Create the Netlify site from the GitHub repo `Rudman5/zalivalko`, branch `main`.
-2. Name it `zalivalko`, so its address is https://zalivalko.netlify.app.
-3. Set the two Supabase environment variables.
-4. Turn off branch deploys and Deploy Previews (Branches and deploy contexts).
-5. Add the build hook and store it as the GitHub secret `NETLIFY_BUILD_HOOK` (needs `gh auth login`).
-6. Start the first deploy, then sign in on the live site.
+1. Create the Netlify site (or keep the one from an earlier setup) and name it `zalivalko`, so its address is https://zalivalko.netlify.app.
+2. Stop Netlify's own builds, and delete any old build hook.
+3. Store the site's ID as the GitHub secret `NETLIFY_SITE_ID`, and a new personal access token as `NETLIFY_AUTH_TOKEN`.
+4. Store the Supabase URL and publishable key as GitHub variables.
+5. Run the check workflow on `main` (`gh workflow run check.yml --ref main`), which deploys it, then sign in on the live site.
 
-Public values are remembered in `.env.web.local` (not committed). Without the `NETLIFY_BUILD_HOOK` secret, `deploy-web` fails on `main` so a skipped deploy doesn't go unnoticed. To redeploy by hand, POST to the hook (`curl -X POST -d '{}' <hook URL>`); the Deploys page's Trigger deploy may be skipped by `ignore`.
+Values are remembered in `.env.web.local` (not committed); the token goes only to GitHub. To redeploy `main` by hand, run the check workflow again from the Actions tab.
 
 ## Install on Android
 

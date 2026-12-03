@@ -1,12 +1,9 @@
 # The website at https://zalivalko.netlify.app. See README.md, "Website on Netlify".
-# Node comes from .node-version and pnpm from package.json's packageManager, the versions CI uses.
+# Netlify's own builds are stopped: CI builds dist from the commit its checks passed on and
+# deploys it with `netlify deploy --prod --dir dist`, which also reads this file's redirects.
 
 [build]
-  command = "pnpm build:web"
   publish = "dist"
-  # Git pushes never build: production deploys come only from CI's build hook, after the checks
-  # pass on main. Netlify never lets `ignore` cancel a build started by a build hook.
-  ignore = "exit 0"
 
 # Every address opens the app, and Expo Router picks the screen. Files that exist are served first.
 [[redirects]]

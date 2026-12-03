@@ -200,17 +200,19 @@ finish() {
 
 run_wizard() {
 
-# Zalivalko: the website at https://zalivalko.netlify.app, built by Netlify from main once CI
-# passes. Run from anywhere: `pnpm setup:web`. See README.md, "Website on Netlify". Run
-# `pnpm install:android` first: the website uses the same hosted Supabase project. Public values
-# are remembered in .env.web.local (not committed, not read by Expo); the build hook URL is a
-# secret and goes straight to GitHub.
+# Zalivalko: the website at https://zalivalko.netlify.app, which CI builds and deploys from main
+# once its checks pass, and the hosted setup it needs: Web Push keys, Supabase secrets, the
+# database and Edge Functions. Run from anywhere: `pnpm setup:web`. See README.md, "Website on
+# Netlify". Run `pnpm install:android` first: the website uses the same hosted Supabase project,
+# linked with `supabase link`. Values are remembered in .env.web.local (not committed, not read by
+# Expo, mode 0600); the Netlify token goes straight to GitHub.
 
 cd "$(dirname "$0")/.."
 ENV_FILE=".env.web.local"
 SITE="zalivalko"
 SITE_URL="https://$SITE.netlify.app"
 REPO="Rudman5/zalivalko"
+NETLIFY="pnpm --package=netlify-cli@27.20.1 dlx netlify"
 
 # from_android KEY copies KEY from .env.android.local (written by pnpm install:android) when
 # this wizard hasn't saved it yet, so it's offered as the default.
@@ -222,20 +224,17 @@ from_android() {
   return 0
 }
 
-TOTAL_STAGES=6
+TOTAL_STAGES=8
 
-banner "Zalivalko: website on Netlify"
+banner "Zalivalko: website on Netlify, with Reminders"
 
-stage "Netlify: create the site from the GitHub repo"
-say "Netlify hosts the website for free. It reads its build settings from netlify.toml."
-open_url "https://app.netlify.com/start"
+stage "Netlify: the site"
+say "Netlify hosts the website for free. CI uploads each build; Netlify itself never builds."
+open_url "https://app.netlify.com/"
 step "Sign in (or sign up) with GitHub."
-step "Add new project → Import a Git repository → GitHub. Allow Netlify access to $REPO."
-step "Pick $REPO. Branch to deploy: main. Leave the build settings as netlify.toml sets them"
-step "(pnpm build:web, publish directory dist)."
-step "If the page has a project (site) name field, enter: $SITE"
-step "Deploy. The first build shows as skipped or canceled: that's expected. Netlify never"
-step "builds on a push; CI starts each build once the checks pass (stage 5)."
+step "If a project called $SITE already exists (from an earlier setup), open it and skip ahead."
+step "Otherwise: Add new project → Deploy manually, and drop the repo's public/ folder on the"
+step "page. It's a placeholder: CI's first deploy replaces it."
 pause "Press Enter when the project exists"
 
 stage "Netlify: name the site $SITE"
@@ -246,8 +245,31 @@ warn "If $SITE is taken, pick another name and use its address wherever the READ
 warn "$SITE_URL (such as the Edge Functions' ALLOWED_ORIGIN)."
 pause "Press Enter when the address is $SITE_URL"
 
-stage "Netlify: the build environment"
-say "The build bakes the hosted Supabase project's address and publishable key into the website."
+stage "Netlify: stop its own builds"
+say "Only CI deploys, with exactly the commit it checked. A project linked to the GitHub repo"
+say "would also build every push and branch, so its builds are stopped."
+step "Project configuration → Build & deploy → Continuous deployment → Build settings → Configure"
+step "→ Build status: Stopped builds → Save. (A project made with Deploy manually has none: skip.)"
+step "If Build hooks lists a hook from an earlier setup, delete it: nothing calls it any more."
+pause "Press Enter when Netlify's builds are stopped"
+
+stage "Netlify: the site ID CI deploys to"
+step "Project configuration → General → Project details → Project ID → copy it."
+ask NETLIFY_SITE_ID "Project ID (a UUID):"
+write_env NETLIFY_SITE_ID "$NETLIFY_SITE_ID"
+set_secret NETLIFY_SITE_ID "$NETLIFY_SITE_ID"
+
+stage "Netlify: a personal access token for CI"
+open_url "https://app.netlify.com/user/applications#personal-access-tokens"
+step "Personal access tokens → New access token. Description: Zalivalko CI. Choose an"
+step "expiration (when it runs out, CI's deploys fail; run this wizard again for a new one)."
+step "Generate token, then copy it: Netlify shows it only once."
+note "It can deploy any of your Netlify sites, so it's kept only as a GitHub secret."
+ask_secret NETLIFY_AUTH_TOKEN "Personal access token:"
+set_secret NETLIFY_AUTH_TOKEN "$NETLIFY_AUTH_TOKEN"
+
+stage "The website's Supabase project"
+say "CI bakes the hosted Supabase project's address and publishable key into the website."
 from_android EXPO_PUBLIC_SUPABASE_URL
 from_android EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 note "Find them in the Supabase dashboard: Project Settings → API Keys (URL: https://<ref>.supabase.co)."
@@ -255,50 +277,32 @@ ask EXPO_PUBLIC_SUPABASE_URL "Supabase URL (https://<ref>.supabase.co):"
 write_env EXPO_PUBLIC_SUPABASE_URL "$EXPO_PUBLIC_SUPABASE_URL"
 ask EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY "Publishable key (sb_publishable_...):"
 write_env EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
-step "In the project: Project configuration → Environment variables → Add a variable → Add a"
-step "single variable, for all scopes and the same value in all deploy contexts:"
-say "    EXPO_PUBLIC_SUPABASE_URL = $EXPO_PUBLIC_SUPABASE_URL"
-say "    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = $EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
-note "The web push public key joins them when Reminders go live on the website."
-pause "Press Enter when both variables are saved"
+set_var EXPO_PUBLIC_SUPABASE_URL "$EXPO_PUBLIC_SUPABASE_URL"
+set_var EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
 
-stage "Netlify: deploy only main"
-say "No preview sites: only main goes live, and only through CI."
-step "Project configuration → Build & deploy → Continuous deployment → Branches and deploy"
-step "contexts → Configure:"
-step "  Production branch: main"
-step "  Branch deploys: Deploy only the production branch"
-step "  Deploy Previews: Don't deploy Deploy Previews (none)"
-step "Save."
-pause "Press Enter when saved"
-
-stage "Netlify: the build hook CI calls"
-say "CI calls this hook after the checks pass on main; it's the only thing that builds the site."
-step "Project configuration → Build & deploy → Continuous deployment → Build hooks → Add build hook."
-step "Name: CI on main. Branch to build: main. Save, then copy the hook's URL"
-step "(https://api.netlify.com/build_hooks/...)."
-note "Anyone with the URL can start a build, so it's kept as a GitHub secret only."
-ask_secret NETLIFY_BUILD_HOOK "Build hook URL:"
-set_secret NETLIFY_BUILD_HOOK "$NETLIFY_BUILD_HOOK"
-
-stage "First deploy and sign-in check"
-say "Start the first production build now, rather than waiting for the next push to main."
-if confirm "Build and publish main now?"; then
-  if curl --fail --silent --show-error -X POST -d '{}' \
-    "$NETLIFY_BUILD_HOOK?trigger_branch=main&trigger_title=First+deploy+from+pnpm+setup:web"; then
-    printf '  %s✓ build started%s\n' "$GREEN" "$RESET"
+stage "First deploy, from CI"
+say "CI deploys main after its checks pass. Run them on main now, rather than waiting for a push."
+if confirm "Run the check workflow on main now?"; then
+  if command -v gh >/dev/null 2>&1 && gh workflow run check.yml --repo "$REPO" --ref main; then
+    printf '  %s✓ started%s; it checks, then deploys (about 15 minutes)\n' "$GREEN" "$RESET"
+    open_url "https://github.com/$REPO/actions/workflows/check.yml"
   else
-    warn "the build hook refused; check the URL and run this wizard again."
+    warn "gh couldn't start it; run it from the Actions tab (Run workflow, branch main)."
     SKIPPED+=("First deploy: the next push to main that passes CI deploys it")
   fi
 else
   SKIPPED+=("First deploy: the next push to main that passes CI deploys it")
 fi
-step "Watch the project's Deploys page until the build is Published (a few minutes)."
-pause "Press Enter when it's published"
+step "Wait until both jobs, check and deploy-web, are green. The deploy's message names the"
+step "commit (CI on main: <SHA>) on the project's Deploys page."
+note "To deploy by hand instead: pnpm build:web, then $NETLIFY deploy --prod --no-build --dir dist"
+pause "Press Enter when it's deployed"
+
+stage "Sign-in check"
 open_url "$SITE_URL"
 step "Sign in with a one-time code (check the inbox, including spam). The Agenda loads."
 step "Open a Plant, then reload the page: it stays on that Plant (every address opens the app)."
+step "On an iPhone: add it to the Home Screen, open it there and turn on Reminders."
 note "Sign-in emails outside your Supabase organization need custom SMTP (pnpm install:android)."
 pause "Press Enter when done"
 
