@@ -4,9 +4,9 @@
 
 **Blocked by:** 05 (Offline Agenda), 09 (Turning on and tapping Reminders on iPhone)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The service worker caches the app's files on install and serves them when offline; Supabase requests are never cached by the worker
-- [ ] A new deploy replaces the cache, and the new version is used from the next open; an old cache never sticks around
-- [ ] Offline in the browser: the app opens, the offline Agenda shows with its note, Watered queues and sends when back online
-- [ ] Verified in a desktop browser with the network turned off, and across two builds deployed one after the other
+- [x] The service worker caches the app's files on install and serves them when offline; Supabase requests are never cached by the worker
+- [x] A new deploy replaces the cache, and the new version is used from the next open; an old cache never sticks around
+- [x] Offline in the browser: the app opens, the offline Agenda shows with its note, Watered queues and sends when back online
+- [x] Verified in a desktop browser with the network turned off, and across two builds deployed one after the other
