@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 
 import { SessionProvider, useSession } from '@/auth/session';
 import { DialogHost } from '@/components/dialog';
-import { InstallGuide } from '@/components/install-guide';
+import { InstallGuide, OpenInSafari } from '@/components/install-guide';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { MyHouseholdProvider, useMyHousehold } from '@/households/my-household';
 import { useReminderRegistration } from '@/notifications/reminders';
@@ -18,6 +18,8 @@ SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   // iPhone Safari: only the guide to the Home Screen, never a sign-in that wouldn't carry over.
   if (thisDeviceGets === 'install guide') return <InstallGuide />;
+  // Other iPhone browsers and in-app browsers can't add to the Home Screen: Safari can.
+  if (thisDeviceGets === 'open in Safari') return <OpenInSafari />;
   return (
     <SessionProvider>
       <MyHouseholdProvider>

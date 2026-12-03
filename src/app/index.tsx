@@ -18,7 +18,7 @@ import { PlantPhoto, usePhotoUrls } from '@/components/photos';
 import { Chips } from '@/components/plants';
 import { AskForReminders } from '@/components/reminders';
 import { Body, Button, ErrorText, TextButton, useColors } from '@/components/ui';
-import { RoundWaterButton, useWateringActions, WateredAll, wateredByName } from '@/components/watering';
+import { RoundWaterButton, type StillDuePlant, useWateringActions, WateredAll, wateredByName } from '@/components/watering';
 import type { Member } from '@/data/households';
 import { listPlants, type Plant } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
@@ -41,7 +41,7 @@ import {
   type AgendaPlant,
   type Winter,
 } from '@/watering-rules';
-import { thisDeviceGets } from '@/web-app/this-device';
+import { WithReminders } from '@/web-app/gets-reminders';
 
 const t = strings.agenda;
 const ALL = 'all';
@@ -76,7 +76,7 @@ export default function AgendaScreen() {
   const { width } = useWindowDimensions();
   const { session } = useSession();
   const memberId = session?.user.id ?? null;
-  const { household, members, refresh: refreshHousehold } = useMyHousehold();
+  const { household, members: loadedMembers, refresh: refreshHousehold } = useMyHousehold();
   const [loaded, setLoaded] = useState<{ plants: Plant[]; rooms: Room[] } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   /** What this device last loaded, read when loading fails (e.g. no signal). */
@@ -85,6 +85,9 @@ export default function AgendaScreen() {
   const [roomFilter, setRoomFilter] = useState<string>(ALL);
   // Loaded on this visit, else the last known Agenda once loading has failed.
   const data = loaded ?? (loadFailed ? lastKnown : null);
+  // Opened without a signal, the Household's Members come from the last known Agenda too, so
+  // Waterings (the Member's own queued ones as well) are named rather than "a former Member".
+  const members = loadedMembers.length > 0 ? loadedMembers : (lastKnown?.members ?? []);
   const photoUrls = usePhotoUrls((data?.plants ?? []).map((p) => p.photoPath));
 
   const reload = useCallback(async () => {
@@ -106,9 +109,9 @@ export default function AgendaScreen() {
     if (!loaded || !household || !memberId) return;
     const { plants, rooms } = loaded;
     void offlineAgenda
-      .save(memberId, { householdName: household.name, winter: household.winter, plants, rooms })
+      .save(memberId, { householdName: household.name, winter: household.winter, members: loadedMembers, plants, rooms })
       .catch(() => {});
-  }, [loaded, household, memberId]);
+  }, [loaded, household, loadedMembers, memberId]);
 
   // Without a signal, keep trying, and try again when the app comes back to the foreground,
   // so the Agenda reloads (and the note goes) once the connection returns.
@@ -152,7 +155,7 @@ export default function AgendaScreen() {
     .filter((p) => filter === ALL || p.roomId === filter)
     .map((p) => toAgendaRow(p, roomNames, today, winter));
   const groups = agenda(rows, today, winter);
-  const digestStillDue = useDigestStillDue(data?.plants ?? [], pending, roomNames, today, winter);
+  const digestStillDue = useDigestStillDue({ plants: data?.plants ?? [], pending, roomNames, today, winter });
   const wide = width >= COLUMNS_FROM_WIDTH;
 
   function renderGroup(group: AgendaGroup) {
@@ -245,7 +248,9 @@ export default function AgendaScreen() {
                 <Body muted>{t.noPlants}</Body>
               ) : (
                 <>
-                  {thisDeviceGets === 'reminders' ? <AskForReminders /> : null}
+                  <WithReminders>
+                    <AskForReminders />
+                  </WithReminders>
                   <Chips
                     label={t.filterLabel}
                     options={[
@@ -281,13 +286,19 @@ export default function AgendaScreen() {
  * The Plants of a tapped digest (the Agenda's address lists them, see web-worker.ts) that are
  * still overdue or due today, in every Room, for Watered all at the top.
  */
-function useDigestStillDue(
-  plants: Plant[],
-  pending: Parameters<typeof withPending>[1],
-  roomNames: Map<string, string>,
-  today: string,
-  winter: Winter,
-): { id: string; name: string }[] {
+function useDigestStillDue({
+  plants,
+  pending,
+  roomNames,
+  today,
+  winter,
+}: {
+  plants: Plant[];
+  pending: Parameters<typeof withPending>[1];
+  roomNames: Map<string, string>;
+  today: string;
+  winter: Winter;
+}): StillDuePlant[] {
   const param = useLocalSearchParams<{ [WATERED_ALL_PARAM]?: string }>()[WATERED_ALL_PARAM];
   if (!param) return [];
   const listed = new Set(param.split(','));

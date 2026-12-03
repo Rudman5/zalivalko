@@ -6,7 +6,8 @@
 // - Install: saves every file of this version in its own cache.
 // - Activate: deletes the caches of every other version.
 // - Opening a page: asks the network first, so a new deploy is used as soon as it's reachable;
-//   with no signal, serves the cached app page, and Expo Router picks the screen.
+//   with no signal, or none within PAGE_TIMEOUT_MS on a weak one, serves the cached app page,
+//   and Expo Router picks the screen.
 // - The app's other files: from this version's cache.
 // - Anything else, Supabase above all, goes to the network untouched and is never cached.
 
@@ -20,6 +21,12 @@ const CACHE_PREFIX = 'zalivalko-app-';
 
 /** The page every address of the app is served from (Netlify sends `/*` to it too). */
 const APP_PAGE = '/';
+
+/**
+ * How long opening a page waits for the network before serving the cached app instead, so a
+ * weak signal on the balcony doesn't leave the Home Screen app blank.
+ */
+export const PAGE_TIMEOUT_MS = 3_000;
 
 type ExtendableEvent = { waitUntil(promise: Promise<unknown>): void };
 type FetchEvent = { request: Request; respondWith(response: Promise<Response>): void };
@@ -68,15 +75,34 @@ export function cacheAppFiles(scope: AppCacheScope, app: AppFiles): void {
     if (url.origin !== scope.origin) return;
 
     if (request.mode === 'navigate') {
-      event.respondWith(
-        scope.fetch(request).catch(async (error: unknown) => {
-          const page = await cached(APP_PAGE);
-          if (page) return page;
-          throw error;
-        }),
-      );
+      event.respondWith(networkFirst(scope.fetch(request), () => cached(APP_PAGE)));
     } else if (paths.has(url.pathname)) {
       event.respondWith(cached(url.pathname).then((file) => file ?? scope.fetch(request)));
     }
   });
+}
+
+/**
+ * The network's answer, unless it fails or takes longer than PAGE_TIMEOUT_MS: then the cached
+ * page, if there is one. Without one, it waits on for the network.
+ */
+async function networkFirst(
+  network: Promise<Response>,
+  cachedPage: () => Promise<Response | undefined>,
+): Promise<Response> {
+  // Answered from the cache, a late failure from the network is of no interest.
+  network.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<'slow'>((resolve) => (timer = setTimeout(() => resolve('slow'), PAGE_TIMEOUT_MS)));
+  try {
+    const first = await Promise.race([network, slow]);
+    if (first !== 'slow') return first;
+    return (await cachedPage()) ?? (await network);
+  } catch (error) {
+    const page = await cachedPage();
+    if (page) return page;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }

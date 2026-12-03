@@ -4,7 +4,7 @@
 // time (scripts/build-service-worker.mjs), so it imports only relative .ts files, no packages.
 
 import { strings } from '../strings.ts';
-import { asDigestData, asReminderData, asWebWateredData, type WebWateredData } from './payloads.ts';
+import { asDigestData, asReminderData, asWebWateredData, isObject, type WebWateredData } from './payloads.ts';
 import { reminderTapDestination, type ReminderTapDestination } from './reminder-actions.ts';
 import { dismissWateredReminders, type WateredPushDevice } from './watered-push.ts';
 
@@ -14,19 +14,31 @@ export type WebNotification = { title: string; options: { body: string; tag?: st
 /** The tag every digest shows under: one digest at a time, the newest. */
 const DIGEST_TAG = 'digest';
 
+/** A Web Push payload as read once: its title (null if it has none), body and data. */
+type ReadPush = { title: string | null; body: string; data: unknown };
+
+function readPush(payload: unknown): ReadPush {
+  if (!isObject(payload)) return { title: null, body: '', data: null };
+  return {
+    title: typeof payload.title === 'string' ? payload.title : null,
+    body: typeof payload.body === 'string' ? payload.body : '',
+    data: payload.data ?? null,
+  };
+}
+
 /**
  * The notification for a Web Push payload (`{ title, body, data }`, see send-reminders). A
  * per-Plant Reminder is tagged with its Plant's id, so a newer one replaces an older one. A push
  * it can't read still shows something: iOS revokes subscriptions that get pushes without one.
  */
 export function webNotification(payload: unknown): WebNotification {
-  if (!isObject(payload) || typeof payload.title !== 'string') {
-    return { title: strings.appName, options: { body: '', data: null } };
-  }
-  const body = typeof payload.body === 'string' ? payload.body : '';
-  const data = payload.data ?? null;
+  return notificationFor(readPush(payload));
+}
+
+function notificationFor({ title, body, data }: ReadPush): WebNotification {
+  if (title === null) return { title: strings.appName, options: { body: '', data: null } };
   const tag = asReminderData(data)?.plantId ?? (asDigestData(data) ? DIGEST_TAG : undefined);
-  return { title: payload.title, options: { body, ...(tag ? { tag } : {}), data } };
+  return { title, options: { body, ...(tag ? { tag } : {}), data } };
 }
 
 /** A notification the worker shows, as `registration.getNotifications()` lists it. */
@@ -43,11 +55,18 @@ export type WorkerNotifications = {
  * Reminder with who watered it, and a digest listing the Plant with one listing the Plants still
  * due (the same logic as on Android, watered-push.ts), or with All watered if none are left.
  * It always shows something, as iOS requires: who watered it, if the Reminder is gone already.
+ *
+ * Story 24 (no notification when no Reminder is up) holds only as far as the database decides
+ * it: a watered push reaches a browser only if its Member was sent a Reminder for the Plant
+ * today. A Member who has since dismissed that Reminder still gets "Watered by": iOS revokes a
+ * subscription whose pushes show nothing, so the worker can't stay silent. Deliberate; see
+ * docs/notes/08-web-push.md.
  */
 export async function showPush(payload: unknown, notifications: WorkerNotifications): Promise<void> {
-  const watered = asWebWateredData(isObject(payload) ? payload.data : null);
+  const push = readPush(payload);
+  const watered = asWebWateredData(push.data);
   if (!watered) {
-    const { title, options } = webNotification(payload);
+    const { title, options } = notificationFor(push);
     await notifications.showNotification(title, options);
     return;
   }
@@ -71,9 +90,11 @@ export async function showPush(payload: unknown, notifications: WorkerNotificati
     await notifications.showNotification(title, options);
   }
   if (hadReminder || !hadDigest) {
-    const title = isObject(payload) && typeof payload.title === 'string' ? payload.title : watered.plantName;
-    const body = isObject(payload) && typeof payload.body === 'string' ? payload.body : '';
-    await notifications.showNotification(title, { body, tag: watered.plantId, data: watered });
+    await notifications.showNotification(push.title ?? watered.plantName, {
+      body: push.body,
+      tag: watered.plantId,
+      data: watered,
+    });
   }
 }
 
@@ -148,8 +169,4 @@ export function asTapMessage(message: unknown): ReminderTapDestination | null {
     return { to: 'agenda', plantIds: destination.plantIds.filter((id): id is string => typeof id === 'string') };
   }
   return null;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

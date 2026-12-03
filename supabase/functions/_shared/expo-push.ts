@@ -16,37 +16,54 @@ export type PushTicket =
   | { status: 'error'; message: string; details?: { error?: string } };
 
 /**
- * Sends `messages` in batches. Returns a ticket per message, in order, or null for each message
- * in a batch Expo couldn't be reached for or refused as a whole.
+ * What became of one message: Expo's ticket for it, or, for a batch Expo didn't answer with
+ * tickets, `unreachable` (a network error or a 5xx: worth trying again) or `refused` (any other
+ * answer: trying again would be refused the same way).
  */
-export async function sendPushes(push: ExpoPush, messages: readonly { to: string }[]): Promise<(PushTicket | null)[]> {
-  const tickets: (PushTicket | null)[] = [];
+export type PushAnswer = PushTicket | 'unreachable' | 'refused';
+
+/** Sends `messages` in batches. Returns an answer per message, in order. */
+export async function sendPushes(push: ExpoPush, messages: readonly { to: string }[]): Promise<PushAnswer[]> {
+  const answers: PushAnswer[] = [];
   for (let i = 0; i < messages.length; i += PUSH_BATCH) {
     const batch = messages.slice(i, i + PUSH_BATCH);
     const answered = await sendBatch(push, batch);
-    batch.forEach((_, j) => tickets.push(answered?.[j] ?? null));
+    batch.forEach((_, j) => answers.push(typeof answered === 'string' ? answered : (answered[j] ?? 'refused')));
   }
-  return tickets;
+  return answers;
 }
 
 /** Whether Expo says the message's device no longer exists (the app was uninstalled). */
-export function deviceGone(ticket: PushTicket | null): boolean {
-  return ticket?.status === 'error' && ticket.details?.error === 'DeviceNotRegistered';
+export function deviceGone(answer: PushAnswer): boolean {
+  return typeof answer === 'object' && answer.status === 'error' && answer.details?.error === 'DeviceNotRegistered';
 }
 
-async function sendBatch(push: ExpoPush, messages: readonly { to: string }[]): Promise<PushTicket[] | null> {
+// Raw fetch, not fetchJson: see CODING_STANDARDS.md, "Push senders". Expo's address carries no
+// secret, so its errors may be logged as they are.
+async function sendBatch(
+  push: ExpoPush,
+  messages: readonly { to: string }[],
+): Promise<PushTicket[] | 'unreachable' | 'refused'> {
   const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };
   if (push.accessToken) headers.authorization = `Bearer ${push.accessToken}`;
+  let response: Response;
   try {
-    const response = await fetch(push.url, { method: 'POST', headers, body: JSON.stringify(messages) });
-    if (!response.ok) {
-      console.error(`Expo push answered ${response.status}`);
-      return null;
-    }
-    const body = await response.json();
-    return Array.isArray(body?.data) ? body.data : null;
+    response = await fetch(push.url, { method: 'POST', headers, body: JSON.stringify(messages) });
   } catch (e) {
     console.error(`Expo push couldn't be reached: ${e instanceof Error ? e.message : 'unknown error'}`);
-    return null;
+    return 'unreachable';
   }
+  if (!response.ok) {
+    await response.body?.cancel();
+    console.error(`Expo push answered ${response.status}`);
+    return response.status >= 500 ? 'unreachable' : 'refused';
+  }
+  try {
+    const body = await response.json();
+    if (Array.isArray(body?.data)) return body.data;
+  } catch {
+    // Not JSON: handled below.
+  }
+  console.error('Expo push answered without tickets');
+  return 'refused';
 }

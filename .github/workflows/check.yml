@@ -3,6 +3,8 @@ name: check
 on:
   push:
   pull_request:
+  # Lets pnpm setup:web run main's checks and its first deploy without a new commit.
+  workflow_dispatch:
 
 jobs:
   check:
@@ -15,7 +17,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # pnpm's version comes from package.json's packageManager, as on Netlify.
+      # pnpm's version comes from package.json's packageManager.
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -28,28 +30,52 @@ jobs:
       - if: always()
         run: pnpm db:stop --no-backup
 
-  # Netlify ignores Git pushes (netlify.toml), so this build hook is the only way main goes live.
+  # Netlify never builds (its builds are stopped): this job builds the commit the checks just
+  # passed on and deploys exactly that to production with the Netlify CLI.
   deploy-web:
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     concurrency:
       group: deploy-web
+    env:
+      # The hosted Supabase project and the Web Push public key, baked into the website (repo
+      # variables), and the Netlify token and site (repo secrets). pnpm setup:web sets them all.
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      EXPO_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.EXPO_PUBLIC_VAPID_PUBLIC_KEY }}
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
     steps:
-      - name: Start the Netlify production build
-        env:
-          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+      - name: Check the deploy settings
         run: |
-          if [[ -z "$NETLIFY_BUILD_HOOK" ]]; then
-            echo "::error::The NETLIFY_BUILD_HOOK secret isn't set, so main wasn't deployed. Run pnpm setup:web (README, \"Website on Netlify\")."
+          missing=()
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_VAPID_PUBLIC_KEY NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Not set: ${missing[*]}, so main wasn't deployed. Run pnpm setup:web (README, \"Website on Netlify\")."
             exit 1
           fi
-          # The hook builds main as it is when Netlify starts, so only the tip's own run calls it.
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build and deploy this commit, if it is still the tip of main
+        run: |
+          # A slower run for an older commit must not replace a newer deploy, so only the tip's
+          # own run deploys. If main has moved on, that commit's run deploys it once it passes.
           tip=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main | cut -f1)
           if [[ "$tip" != "$GITHUB_SHA" ]]; then
             echo "main has moved on to $tip; that commit's run deploys it once its checks pass."
             exit 0
           fi
-          curl --fail --silent --show-error -X POST -d '{}' \
-            "$NETLIFY_BUILD_HOOK?trigger_branch=main&trigger_title=CI+passed+on+${GITHUB_SHA::7}"
+          pnpm build:web
+          # Netlify CLI pinned to an exact version. It reads NETLIFY_AUTH_TOKEN and
+          # NETLIFY_SITE_ID from the environment, and netlify.toml's redirects.
+          pnpm --package=netlify-cli@27.20.1 dlx netlify deploy --prod --no-build --dir dist \
+            --message "CI on main: $GITHUB_SHA"

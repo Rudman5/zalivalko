@@ -5,6 +5,7 @@ import { useSession } from '@/auth/session';
 import { showDialog } from '@/components/dialog';
 import { Body, Button, Card, useColors } from '@/components/ui';
 import type { Member } from '@/data/households';
+import type { Plant } from '@/data/plants';
 import { undoWatering, WateringError, type Watering } from '@/data/waterings';
 import { dayHere, today } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
@@ -89,7 +90,10 @@ export function useWateringActions(afterChange: (plantId: string) => Promise<voi
  * notifications have no buttons. Lists the ones still to water; each gets a Watering by the
  * signed-in Member through the offline queue, as Watered all on an Android digest does.
  */
-export function WateredAll({ plants, onWatered }: { plants: { id: string; name: string }[]; onWatered: () => void }) {
+/** A Plant of a tapped digest that still needs Watering, as Watered all lists it. */
+export type StillDuePlant = Pick<Plant, 'id' | 'name'>;
+
+export function WateredAll({ plants, onWatered }: { plants: StillDuePlant[]; onWatered: () => void }) {
   const { session } = useSession();
   const [busy, setBusy] = useState(false);
   if (plants.length === 0) return null;

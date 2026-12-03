@@ -89,9 +89,13 @@ export function BigCode({ children }: { children: string }) {
   );
 }
 
-export function Body({ children, muted }: { children: ReactNode; muted?: boolean }) {
+export function Body({ children, muted, selectable }: { children: ReactNode; muted?: boolean; selectable?: boolean }) {
   const colors = useColors();
-  return <Text style={[styles.body, { color: muted ? colors.muted : colors.text }]}>{children}</Text>;
+  return (
+    <Text selectable={selectable} style={[styles.body, { color: muted ? colors.muted : colors.text }]}>
+      {children}
+    </Text>
+  );
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {

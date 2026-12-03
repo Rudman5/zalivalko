@@ -21,7 +21,7 @@ import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 import { withPending, withPendingHistory } from '@/watering-queue/pending';
 import { DEFAULT_WINTER, dueDate, dueStatus } from '@/watering-rules';
-import { thisDeviceGets } from '@/web-app/this-device';
+import { WithReminders } from '@/web-app/gets-reminders';
 
 const t = strings.plant;
 
@@ -194,7 +194,9 @@ export default function PlantScreen() {
         ) : (
           <Button title={strings.watering.watered} busy={busy} onPress={() => water(plant)} />
         )}
-        {thisDeviceGets === 'reminders' ? <MutePlant plantId={plant.id} plantName={plant.name} /> : null}
+        <WithReminders>
+          <MutePlant plantId={plant.id} plantName={plant.name} />
+        </WithReminders>
         {history.length > 0 ? (
           <Card>
             <Heading>{t.history}</Heading>

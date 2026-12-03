@@ -14,8 +14,10 @@ The sender is `supabase/functions/_shared/web-push.ts`: VAPID (RFC 8292) and aes
 - The VAPID `aud` is the endpoint's origin. `exp` may be at most 24 hours out (12 hours is used). Apple wants a `sub` (`mailto:` or `https:`), and it defaults to the website.
 - Keys: `VAPID_PUBLIC_KEY` is the base64url raw public point (what the browser's `applicationServerKey` takes), and `VAPID_PRIVATE_KEY` is base64url `d`. `generateVapidKeys()` makes a pair in that form.
 
+- Every push must show a notification on iOS, or Safari revokes the subscription after a few silent ones. So the worker can't drop a watered push whose Reminder the Member has already dismissed: it can't tell "dismissed" from "never shown" once the notification is gone, and showing nothing isn't allowed. It shows "Watered by {name}" instead. Story 24 ("no notification at all") holds only where the database can decide: a browser whose Member had no Reminder for the Plant today gets no watered push (`claim_watered_pushes`). After a dismissed Reminder, "Watered by" still shows. This is deliberate; keep it.
+
 ## SSRF
-- A Member chooses the endpoint the Reminder job posts to. `register_web_device` only accepts https endpoints with no port or credentials at the browsers' push services (`fcm.googleapis.com`, `web.push.apple.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`). The sender checks the same list again (`WEB_PUSH_HOSTS`) and skips any other endpoint without forgetting the device. Keep the two lists the same.
+- A Member chooses the endpoint the Reminder job posts to. `register_web_device` only accepts https endpoints with no port or credentials at the browsers' push services (`fcm.googleapis.com`, `web.push.apple.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`). The sender checks the same list again (`WEB_PUSH_HOSTS`) and skips any other endpoint without forgetting the device. Keep the two lists the same: `tests/unit/web-push.test.ts` fails when they differ.
 - So tests can't register a local fake's URL. The fake pretends to be `https://fcm.googleapis.com`, and its injected `fetch` sends those requests to a local port and refuses anything else.
 
 ## Vitest in a nested worktree

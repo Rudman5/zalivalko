@@ -4,7 +4,7 @@ A mobile app that reminds a Household when each of its houseplants needs waterin
 
 ## Requirements
 
-Node 24 (`.node-version`), pnpm 9 (`packageManager` in `package.json`), Docker Desktop (running). CI and Netlify read the same two versions. On the phone: a development build of Zalivalko (push and Reminder buttons don't work in Expo Go), or the installed preview build to try it against the hosted project. See "Install on Android".
+Node 24 (`.node-version`), pnpm 9 (`packageManager` in `package.json`), Docker Desktop (running). CI reads the same two versions. On the phone: a development build of Zalivalko (push and Reminder buttons don't work in Expo Go), or the installed preview build to try it against the hosted project. See "Install on Android".
 
 ```sh
 pnpm install
@@ -106,11 +106,11 @@ select vault.create_secret('<SERVICE_ROLE_KEY>', 'service_role_key');
 
 Hosted, use `https://<project-ref>.supabase.co` and the project's service role key. Debug with `select status_code, content from net._http_response order by id desc limit 5;`. `EXPO_PUSH_URL` in `supabase/functions/.env` points the function at another push server, and `EXPO_ACCESS_TOKEN` is only needed if the Expo project turns on enhanced push security.
 
-Browsers are devices too (`platform = 'web'`, registered with `register_web_device`). The token is the push subscription's endpoint, and the row also holds its `p256dh` and `auth` keys. Only endpoints at the browsers' own push services are accepted. The job sends to them through standard Web Push (`supabase/functions/_shared/web-push.ts`; see `docs/notes/08-web-push.md`), with a JSON payload of title, body and the same `data` as on Android. A Reminder counts as sent if any of the Member's devices got it. Web Push needs a VAPID key pair as function secrets. Without one, browsers get nothing. Make a pair with `pnpm vapid:keys`. Locally, append its output to `supabase/functions/.env` and restart Supabase. Hosted, use `pnpm exec supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=…`. The public key is also the website's (`EXPO_PUBLIC_VAPID_PUBLIC_KEY`); `pnpm env:local` copies it from `supabase/functions/.env` into `.env.local`, and makes a pair there first if there is none. `VAPID_SUBJECT` (a `mailto:` or `https:` contact) is optional. The tests make their own key pair.
+Browsers are devices too (`platform = 'web'`, registered with `register_web_device`). The token is the push subscription's endpoint, and the row also holds its `p256dh` and `auth` keys. Only endpoints at the browsers' own push services are accepted. The job sends to them through standard Web Push (`supabase/functions/_shared/web-push.ts`; see `docs/notes/08-web-push.md`), with a JSON payload of title, body and the same `data` as on Android. A Reminder counts as sent if any of the Member's devices got it. Web Push needs a VAPID key pair as function secrets. Without one, browsers get nothing. Make a pair with `pnpm vapid:keys`. Locally, append its output to `supabase/functions/.env` and restart Supabase. Hosted, `pnpm setup:web` makes the pair and sets the secrets (see "Website on Netlify"). The public key is also the website's (`EXPO_PUBLIC_VAPID_PUBLIC_KEY`); `pnpm env:local` copies it from `supabase/functions/.env` into `.env.local`, and makes a pair there first if there is none. `VAPID_SUBJECT` (a `mailto:` or `https:` contact) is optional. The tests make their own key pair.
 
 On the website, Reminders go through a hand-written service worker. Its logic is `src/notifications/web-worker.ts` (unit-tested); `src/notifications/service-worker.ts` wires it to the worker's events, and `pnpm build:worker` bundles both into `public/service-worker.js` (not committed; `pnpm dev` and `pnpm start` run it). The worker shows each Reminder tagged with its Plant's id, so a newer one replaces an older one. It applies watered pushes too (see below). A tap tells the open app where to go (the Plant, or for a digest the Agenda with Watered all at the top, `/?wateredAll=<ids>`), or opens it there. `src/notifications/reminders.web.ts` registers the worker, asks for permission from the Reminders card or Settings, subscribes with the VAPID public key and registers the subscription, again on each start; signing out removes the device and unsubscribes. Desktop browsers get no Reminders (`thisDeviceGets`), so to try it on a laptop, pretend to be the iPhone Home Screen app (iPhone user agent, touch, `navigator.standalone`).
 
-The worker also keeps the app's files, so the Home Screen app opens with no signal (`src/web-app/app-cache.ts`, unit-tested). `pnpm build:web` bundles the worker again after the export, into `dist/service-worker.js`, with every exported file and a version hashed from their contents. A deploy that changes any file changes the worker, so the browser installs it: the new version saves its files in its own cache and deletes the old one. Opening a page asks the network first and falls back to the cached app page, so a new deploy is used on the next open. Only the site's own files are cached; Supabase requests go straight to the network. The development worker (`public/service-worker.js`) caches nothing.
+The worker also keeps the app's files, so the Home Screen app opens with no signal (`src/web-app/app-cache.ts`, unit-tested). `pnpm build:web` bundles the worker again after the export, into `dist/service-worker.js`, with every exported file and a version hashed from their contents. A deploy that changes any file changes the worker, so the browser installs it: the new version saves its files in its own cache and deletes the old one. Opening a page asks the network first and falls back to the cached app page when there's no signal, or no answer within 3 seconds on a weak one, so a new deploy is used on the next open. Only the site's own files are cached; Supabase requests go straight to the network. The development worker (`public/service-worker.js`) caches nothing.
 
 Each Reminder has **Watered** and **Tomorrow** buttons that don't open the app. Their logic is in `src/notifications/reminder-actions.ts` (unit-tested); `reminder-action-task.ts` wires it to Expo. Android runs that task headless when a button is tapped with the app closed, so the app's entry is `index.ts`, which loads the task before `expo-router/entry`. Watered goes through the offline Watering queue; Tomorrow records a snooze in `reminder_snoozes`, which the Reminder plan respects. On iOS the buttons don't reach the app while it's closed (not handled in v1).
 
@@ -176,31 +176,33 @@ pnpm exec supabase functions deploy care-suggestion --use-api
 
 ## Website on Netlify
 
-The website is live at https://zalivalko.netlify.app, on Netlify's free plan. Only `main` is deployed, and only after CI passes. There are no preview sites for branches or pull requests.
+The website is live at https://zalivalko.netlify.app, on Netlify's free plan. Only `main` is deployed, and only the commit CI checked. There are no preview sites for branches or pull requests.
 
 How a deploy waits for CI:
 
-- `netlify.toml` sets `ignore = "exit 0"`, so Netlify skips every build a Git push would start (production, branch and Deploy Preview). Netlify never lets `ignore` cancel a build started by a build hook.
-- When `pnpm check:all` passes on a push to `main`, the `deploy-web` job in `.github/workflows/check.yml` POSTs to the site's build hook (the `NETLIFY_BUILD_HOOK` repo secret). Netlify then builds `main` and publishes it.
-- A build hook builds `main` as it is when Netlify starts, not a given commit. So the job calls the hook only if its commit is still the tip of `main`. If `main` has moved on, the newer commit's run deploys it once that commit passes.
-- Netlify's "Stop builds" setting doesn't work for this: it blocks build hooks too.
+- Netlify never builds: the site's builds are stopped, so no push, branch or pull request starts one.
+- When `pnpm check:all` passes on `main`, the `deploy-web` job in `.github/workflows/check.yml` checks out that same commit, runs `pnpm build:web` with the production build variables, and uploads `dist/` with `netlify deploy --prod --no-build --dir dist`. The Netlify CLI is pinned to an exact version (`pnpm --package=netlify-cli@<version> dlx netlify`). The deploy's message is `CI on main: <SHA>`, so the Deploys page names the commit that is live.
+- A slower run for an older commit must not replace a newer deploy, so the job deploys only if its commit is still the tip of `main`. If `main` has moved on, the newer commit's run deploys it once that commit passes. Runs of the job never overlap.
+- The job reads the repo secrets `NETLIFY_AUTH_TOKEN` (a Netlify personal access token) and `NETLIFY_SITE_ID`, and the repo variables `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `EXPO_PUBLIC_VAPID_PUBLIC_KEY` that the build bakes in (the same hosted project as the Android app). If any is missing, it fails, so a skipped deploy doesn't go unnoticed.
 
-`netlify.toml` also sets the build (`pnpm build:web` into `dist/`) and sends every address to `index.html`, so a reload or a shared link opens the app on that screen. Node comes from `.node-version` and pnpm from `packageManager`, as in CI. The build bakes in `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the site's Netlify environment variables (the same hosted project as the Android app), and `EXPO_PUBLIC_VAPID_PUBLIC_KEY` once Reminders go live; without it the website has no Reminders.
+`netlify.toml` names `dist/` and sends every address to `index.html`, so a reload or a shared link opens the app on that screen; the CLI uploads those redirects with the files.
 
-Run the wizard once, after `pnpm install:android` has set up the hosted Supabase project:
+Run the wizard once, after `pnpm install:android` has set up the hosted Supabase project (it needs `gh auth login`):
 
 ```sh
 pnpm setup:web
 ```
 
-1. Create the Netlify site from the GitHub repo `Rudman5/zalivalko`, branch `main`.
-2. Name it `zalivalko`, so its address is https://zalivalko.netlify.app.
-3. Set the two Supabase environment variables.
-4. Turn off branch deploys and Deploy Previews (Branches and deploy contexts).
-5. Add the build hook and store it as the GitHub secret `NETLIFY_BUILD_HOOK` (needs `gh auth login`).
-6. Start the first deploy, then sign in on the live site.
+1. Create the Netlify site (or keep the one from an earlier setup) and name it `zalivalko`, so its address is https://zalivalko.netlify.app.
+2. Stop Netlify's own builds, and delete any old build hook.
+3. Store the site's ID as the GitHub secret `NETLIFY_SITE_ID`, and a new personal access token as `NETLIFY_AUTH_TOKEN`.
+4. Store the Supabase URL and publishable key as GitHub variables.
+5. Make the Web Push key pair (`pnpm vapid:keys`, once: re-runs keep it) and store the public key as the GitHub variable `EXPO_PUBLIC_VAPID_PUBLIC_KEY`.
+6. Set the hosted Edge Functions' secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` and `ALLOWED_ORIGIN=https://zalivalko.netlify.app` (`supabase secrets set`).
+7. Push the migrations and deploy the Edge Functions to the linked hosted project (`scripts/deploy-supabase.sh`, as `pnpm deploy:supabase`).
+8. Run the check workflow on `main` (`gh workflow run check.yml --ref main`), which deploys it, then sign in on the live site.
 
-Public values are remembered in `.env.web.local` (not committed). Without the `NETLIFY_BUILD_HOOK` secret, `deploy-web` fails on `main` so a skipped deploy doesn't go unnoticed. To redeploy by hand, POST to the hook (`curl -X POST -d '{}' <hook URL>`); the Deploys page's Trigger deploy may be skipped by `ignore`.
+Values are remembered in `.env.web.local` (not committed, mode 0600), the VAPID private key too, so a re-run never makes a new pair (that would stop every iPhone's Reminders until it turns them on again); the Netlify token goes only to GitHub. To redeploy `main` by hand, run the check workflow again from the Actions tab.
 
 ## Install on Android
 

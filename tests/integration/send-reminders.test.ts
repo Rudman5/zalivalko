@@ -28,7 +28,10 @@ import { admin, localSupabase, resetData, signInAsNewPerson } from './helpers.ts
 /** Expo's push endpoint, on a local port. Answers DeviceNotRegistered for `gone` tokens. */
 let received: PushMessage[] = [];
 let gone = new Set<string>();
-let reachable = true;
+/** Tokens Expo refuses a push for, with an error other than DeviceNotRegistered. */
+let refusedTokens = new Set<string>();
+/** 200 with a ticket per message, 503 (Expo down), or 400 (Expo refuses the whole request). */
+let expoAnswers: 200 | 503 | 400 = 200;
 let server: Server;
 let pushUrl: string;
 
@@ -37,8 +40,8 @@ beforeAll(async () => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
-      if (!reachable) {
-        res.writeHead(503).end();
+      if (expoAnswers !== 200) {
+        res.writeHead(expoAnswers).end();
         return;
       }
       const messages = JSON.parse(body) as PushMessage[];
@@ -49,7 +52,9 @@ beforeAll(async () => {
           data: messages.map((m) =>
             gone.has(m.to)
               ? { status: 'error', message: 'not registered', details: { error: 'DeviceNotRegistered' } }
-              : { status: 'ok', id: crypto.randomUUID() },
+              : refusedTokens.has(m.to)
+                ? { status: 'error', message: 'too big', details: { error: 'MessageTooBig' } }
+                : { status: 'ok', id: crypto.randomUUID() },
           ),
         }),
       );
@@ -74,7 +79,8 @@ beforeEach(async () => {
   await resetData();
   received = [];
   gone = new Set();
-  reachable = true;
+  refusedTokens = new Set();
+  expoAnswers = 200;
   webPush.reset();
 });
 
@@ -83,10 +89,10 @@ afterEach(() => {
   expect(webPush.state.refused).toEqual([]);
 });
 
-function run(now: string) {
+function run(now: string, { withVapid = true } = {}) {
   return sendReminders({
     db: admin,
-    push: { expo: { url: pushUrl }, web: { vapid, fetch: webPush.fetch } },
+    push: { expo: { url: pushUrl }, web: withVapid ? { vapid, fetch: webPush.fetch } : null },
     now,
   });
 }
@@ -198,12 +204,36 @@ describe('the send-reminders job', () => {
   it('tries again on the next run when Expo push could not be reached', async () => {
     const { ana } = await flatWithAFernDue();
     await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
-    reachable = false;
+    expoAnswers = 503;
     expect(await run(dueDayEvening)).toEqual({ sent: 0 });
 
-    reachable = true;
+    expoAnswers = 200;
     expect(await run('2026-10-13T17:35:00Z')).toEqual({ sent: 1 });
     expect(received).toHaveLength(1);
+  });
+
+  it('does not try again when Expo push refuses the request', async () => {
+    const { ana } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    expoAnswers = 400;
+    expect(await run(dueDayEvening)).toEqual({ sent: 0 });
+
+    expoAnswers = 200;
+    expect(await run('2026-10-13T17:35:00Z')).toEqual({ sent: 0 });
+    expect(received).toEqual([]);
+  });
+
+  it('does not try again when Expo push refuses the Reminder, and keeps the device', async () => {
+    const { ana } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    refusedTokens.add('ExponentPushToken[ana-phone]');
+    expect(await run(dueDayEvening)).toEqual({ sent: 0 });
+
+    refusedTokens = new Set();
+    received = [];
+    expect(await run('2026-10-13T17:35:00Z')).toEqual({ sent: 0 });
+    expect(received).toEqual([]);
+    expect(await listMyDevices(ana.client)).toEqual([{ token: 'ExponentPushToken[ana-phone]', platform: 'android' }]);
   });
 
   it('forgets a device that Expo says is no longer registered', async () => {
@@ -394,10 +424,10 @@ describe('the send-reminders job for a Member who chose the digest', () => {
 
   it('tries the whole digest again on the next run when Expo push could not be reached', async () => {
     await flatWithFernAndBasilDue();
-    reachable = false;
+    expoAnswers = 503;
     await run(dueDayEvening);
 
-    reachable = true;
+    expoAnswers = 200;
     await run('2026-10-13T17:35:00Z');
     expect(received.find((m) => m.to === 'ExponentPushToken[ana-phone]')?.body).toBe('Basil, Fern');
   });
@@ -514,6 +544,30 @@ describe('the send-reminders job for browsers', () => {
     expect(await run(dueDayEvening)).toEqual({ sent: 1 });
     webPush.state.reachable = true;
     expect(await run('2026-10-13T17:35:00Z')).toEqual({ sent: 0 });
+  });
+
+  it('does not try again when the push service refuses the Reminder, and keeps the browser', async () => {
+    const { ana } = await flatWithAFernDue();
+    const iphone = await anasIphone(ana);
+    webPush.state.refusing.add(iphone);
+    expect(await run(dueDayEvening)).toEqual({ sent: 0 });
+
+    webPush.state.refusing.delete(iphone);
+    expect(await run('2026-10-13T17:35:00Z')).toEqual({ sent: 0 });
+    expect(webPush.state.received).toEqual([]);
+    expect(await listMyDevices(ana.client)).toEqual([{ token: iphone, platform: 'web' }]);
+  });
+
+  it('leaves browsers out while Web Push has no VAPID keys, still trying again an unreachable Expo push', async () => {
+    const { ana } = await flatWithAFernDue();
+    await registerDevice(ana.client, { token: 'ExponentPushToken[ana-phone]', platform: 'android' });
+    await anasIphone(ana);
+    expoAnswers = 503;
+    expect(await run(dueDayEvening, { withVapid: false })).toEqual({ sent: 0 });
+
+    expoAnswers = 200;
+    expect(await run('2026-10-13T17:35:00Z', { withVapid: false })).toEqual({ sent: 1 });
+    expect(webPush.state.received).toEqual([]);
   });
 });
 

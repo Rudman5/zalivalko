@@ -8,17 +8,17 @@
 // Android devices get a silent push, which dismisses the Reminder. A browser must show
 // something for every push, so it gets one only if its Member had a Reminder for the Plant
 // today (the database decides), naming the Plant and who watered it, which replaces that
-// Reminder. A Watering whose push reached none of its devices (no push service took it) goes
-// back on the queue for the next run. A device its push service says is gone is forgotten.
+// Reminder. A Watering whose push reached none of its devices because a push service couldn't
+// be reached goes back on the queue for the next run; one a push service refused is logged and
+// dropped, and browsers are left out while Web Push has no VAPID keys. A device its push
+// service says is gone is forgotten.
 // Delivery isn't guaranteed: Android may drop a data push, and the Reminder then stays up until
 // the Member dismisses it.
 
 import type { WateredData, WebWateredData } from '../../../src/notifications/payloads.ts';
 import { strings } from '../../../src/strings.ts';
 import { call, type RpcDatabase } from '../_shared/database.ts';
-import { deliver, type PushDevice, type Pushes } from '../_shared/push-devices.ts';
-
-export { EXPO_PUSH_URL } from '../_shared/expo-push.ts';
+import { deliver, type Outcome, type PushDevice, type Pushes, worthRetrying } from '../_shared/push-devices.ts';
 
 /** The database calls the job needs, with the service role key. */
 export type WateredPushesDatabase = RpcDatabase<'claim_watered_pushes' | 'release_watered_pushes' | 'forget_devices'>;
@@ -63,21 +63,16 @@ export async function sendWateredPushes({ db, push }: SendWateredPushesOptions):
     return watering.devices.map((device) => ({ watering, device, expo, web }));
   });
 
-  let sent = 0;
-  const reached = new Set<string>();
-  const failed = new Set<string>();
-  const gone: string[] = [];
-  const outcomes = await deliver(push, deliveries);
-  deliveries.forEach(({ watering, device }, i) => {
-    if (outcomes[i] === 'delivered') {
-      sent++;
-      reached.add(watering.watering_id);
-    } else if (outcomes[i] === 'gone') gone.push(device.token);
-    else failed.add(watering.watering_id);
+  const outcomes = await deliver<WateredPushMessage, WateredWebPayload>(push, deliveries);
+  const sent = outcomes.filter((o) => o === 'delivered').length;
+  const gone = deliveries.filter((_, i) => outcomes[i] === 'gone').map((d) => d.device.token);
+  const byWatering = new Map<string, Outcome[]>();
+  deliveries.forEach(({ watering }, i) => {
+    byWatering.set(watering.watering_id, [...(byWatering.get(watering.watering_id) ?? []), outcomes[i]]);
   });
 
   if (gone.length > 0) await call(db, 'forget_devices', { tokens: gone });
-  const retry = claimed.filter((w) => failed.has(w.watering_id) && !reached.has(w.watering_id));
+  const retry = claimed.filter((w) => worthRetrying(byWatering.get(w.watering_id) ?? []));
   if (retry.length > 0) {
     await call(db, 'release_watered_pushes', {
       pushes: retry.map((w) => ({ wateringId: w.watering_id, queuedAt: w.queued_at })),
