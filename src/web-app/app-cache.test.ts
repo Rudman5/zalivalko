@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { cacheAppFiles, NO_APP_FILES, type AppCacheScope, type AppFiles } from './app-cache.ts';
 
@@ -7,14 +7,19 @@ const SUPABASE = 'https://abc.supabase.co/rest/v1/plants?select=*';
 
 /** The website as deployed: what the network answers for each path, while there is a signal. */
 function website(files: Record<string, string>) {
-  return { files, online: true };
+  /** weak: a signal so weak that requests are sent but no answer comes back for a long time. */
+  return { files, online: true, weak: false };
 }
+
+/** How long the weak signal takes to answer. */
+const WEAK_ANSWER_MS = 60_000;
 
 /** A service worker of one build, with the browser's caches and network faked. */
 function worker(app: AppFiles, site: ReturnType<typeof website>, caches = new Map<string, Map<string, string>>()) {
   const listeners = new Map<string, (event: never) => void>();
   const fromNetwork = async (url: string) => {
     if (!site.online) throw new TypeError('Failed to fetch');
+    if (site.weak) await new Promise((resolve) => setTimeout(resolve, WEAK_ANSWER_MS));
     const { origin, pathname } = new URL(url, ORIGIN);
     const body = origin === ORIGIN ? site.files[pathname] : 'supabase rows';
     return body === undefined ? new Response('not found', { status: 404 }) : new Response(body);
@@ -109,6 +114,48 @@ describe('opening the app with no signal', () => {
     expect(await sw.request('/not-an-app-file.json')).toBeNull();
     expect([...sw.caches.keys()]).toEqual(['zalivalko-app-aaa111']);
     expect([...sw.caches.get('zalivalko-app-aaa111')!.keys()]).toEqual(v1.paths);
+  });
+});
+
+describe('opening the app on a weak signal', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('serves the saved page once the network has taken about 3 seconds', async () => {
+    const site = website(v1Site);
+    const sw = worker(v1, site);
+    await sw.install();
+    await sw.activate();
+    site.files = v2Site;
+    site.weak = true;
+    vi.useFakeTimers();
+
+    const page = sw.request('/plants/fern', { mode: 'navigate' });
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    expect(await page).toBe('page v1');
+  });
+
+  it('serves the network’s page when it answers in time', async () => {
+    const site = website(v1Site);
+    const sw = worker(v1, site);
+    await sw.install();
+    site.files = v2Site;
+
+    expect(await sw.request('/', { mode: 'navigate' })).toBe('page v2');
+  });
+
+  it('keeps waiting for the network when there is no saved page', async () => {
+    const site = website(v1Site);
+    const sw = worker(v1, site);
+    site.weak = true;
+    vi.useFakeTimers();
+
+    const page = sw.request('/', { mode: 'navigate' });
+    await vi.advanceTimersByTimeAsync(WEAK_ANSWER_MS);
+
+    expect(await page).toBe('page v1');
   });
 });
 
