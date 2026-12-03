@@ -224,7 +224,7 @@ from_android() {
   return 0
 }
 
-TOTAL_STAGES=8
+TOTAL_STAGES=11
 
 banner "Zalivalko: website on Netlify, with Reminders"
 
@@ -279,6 +279,66 @@ ask EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY "Publishable key (sb_publishable_...):"
 write_env EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
 set_var EXPO_PUBLIC_SUPABASE_URL "$EXPO_PUBLIC_SUPABASE_URL"
 set_var EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+
+stage "Web Push keys"
+say "Reminders reach the iPhone through Web Push, signed with one VAPID key pair."
+if _existing VAPID_PUBLIC_KEY >/dev/null && _existing VAPID_PRIVATE_KEY >/dev/null; then
+  VAPID_PUBLIC_KEY=$(_existing VAPID_PUBLIC_KEY)
+  VAPID_PRIVATE_KEY=$(_existing VAPID_PRIVATE_KEY)
+  printf '  %s✓ kept%s the key pair saved in %s\n' "$GREEN" "$RESET" "$ENV_FILE"
+  note "A new pair would stop every iPhone's Reminders until it turns them on again, so the saved"
+  note "one is kept. To replace it, delete both VAPID_ lines from $ENV_FILE and run this again."
+else
+  keys=$(pnpm -s vapid:keys)
+  write_env VAPID_PUBLIC_KEY "$(printf '%s\n' "$keys" | sed -n 's/^VAPID_PUBLIC_KEY=//p')"
+  write_env VAPID_PRIVATE_KEY "$(printf '%s\n' "$keys" | sed -n 's/^VAPID_PRIVATE_KEY=//p')"
+  note "The private key stays in $ENV_FILE (mode 0600, not committed) so re-runs keep the same pair."
+fi
+say "The public key goes into the website's build, as EXPO_PUBLIC_VAPID_PUBLIC_KEY."
+set_var EXPO_PUBLIC_VAPID_PUBLIC_KEY "$VAPID_PUBLIC_KEY"
+ask VAPID_SUBJECT "Contact push services may use (mailto:you@example.com; Enter for $SITE_URL):"
+[[ -n "$VAPID_SUBJECT" ]] || VAPID_SUBJECT="$SITE_URL"
+write_env VAPID_SUBJECT "$VAPID_SUBJECT"
+
+stage "Supabase: the Edge Functions' secrets"
+if [[ ! -s supabase/.temp/project-ref ]]; then
+  warn "No hosted Supabase project is linked. Run pnpm install:android first, or:"
+  warn "  pnpm exec supabase link --project-ref <project-ref>"
+  pause "Press Enter once it's linked"
+fi
+say "The push jobs sign with the VAPID keys; the functions the website calls allow $SITE_URL."
+say "This runs, against the linked hosted project:"
+note "  supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… VAPID_SUBJECT=$VAPID_SUBJECT ALLOWED_ORIGIN=$SITE_URL"
+if confirm "Set these four secrets on the hosted project now?"; then
+  if pnpm exec supabase secrets set \
+    "VAPID_PUBLIC_KEY=$VAPID_PUBLIC_KEY" \
+    "VAPID_PRIVATE_KEY=$VAPID_PRIVATE_KEY" \
+    "VAPID_SUBJECT=$VAPID_SUBJECT" \
+    "ALLOWED_ORIGIN=$SITE_URL" >/dev/null; then
+    printf '  %s✓ set%s the Edge Functions'"'"' secrets\n' "$GREEN" "$RESET"
+  else
+    warn "supabase secrets set failed; check the link and run this wizard again."
+    SKIPPED+=("Supabase secrets VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, ALLOWED_ORIGIN")
+  fi
+else
+  SKIPPED+=("Supabase secrets VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, ALLOWED_ORIGIN")
+fi
+
+stage "Supabase: the database and Edge Functions"
+say "The hosted project needs the website's migrations (web devices, web Reminders) and the"
+say "updated Edge Functions. scripts/deploy-supabase.sh runs supabase db push, config push and"
+say "functions deploy against the linked project; it asks before each auth setting change."
+if confirm "Deploy migrations and Edge Functions to the hosted project now?"; then
+  if scripts/deploy-supabase.sh; then
+    printf '  %s✓ deployed%s the backend\n' "$GREEN" "$RESET"
+  else
+    warn "the deploy failed; fix what it printed, then run pnpm deploy:supabase."
+    SKIPPED+=("Backend deploy: pnpm deploy:supabase")
+  fi
+else
+  SKIPPED+=("Backend deploy: pnpm deploy:supabase")
+fi
+pause "Press Enter to go on"
 
 stage "First deploy, from CI"
 say "CI deploys main after its checks pass. Run them on main now, rather than waiting for a push."
