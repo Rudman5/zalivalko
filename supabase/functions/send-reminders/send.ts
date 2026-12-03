@@ -31,8 +31,6 @@ import {
   type Winter,
 } from '../../../src/watering-rules/index.ts';
 
-export { EXPO_PUSH_URL } from '../_shared/expo-push.ts';
-
 /** The database calls the job needs, with the service role key. */
 export type RemindersDatabase = RpcDatabase<
   | 'reminder_job_state'

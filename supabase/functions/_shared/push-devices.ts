@@ -3,7 +3,7 @@
 //
 // Only relative imports, so the Edge Functions (Deno) and the integration tests (Node) run the
 // same code.
-import { deviceGone, type ExpoPush, sendPushes } from './expo-push.ts';
+import { deviceGone, EXPO_PUSH_URL, type ExpoPush, sendPushes } from './expo-push.ts';
 import { sendWebPush, type Vapid, type WebPush } from './web-push.ts';
 
 /**
@@ -87,4 +87,18 @@ export function vapidFromEnv(env: (name: string) => string | undefined): Vapid |
   const privateKey = env('VAPID_PRIVATE_KEY');
   if (!publicKey || !privateKey) return null;
   return { publicKey, privateKey, subject: env('VAPID_SUBJECT') || 'https://zalivalko.netlify.app' };
+}
+
+/**
+ * Where the push jobs push, from the function's secrets: EXPO_PUSH_URL overrides Expo's push
+ * address (for a fake), EXPO_ACCESS_TOKEN is needed only if the Expo project has enhanced push
+ * security turned on, and Web Push needs the VAPID keys (see vapidFromEnv); without them
+ * browsers are left out.
+ */
+export function pushesFromEnv(env: (name: string) => string | undefined): Pushes {
+  const vapid = vapidFromEnv(env);
+  return {
+    expo: { url: env('EXPO_PUSH_URL') || EXPO_PUSH_URL, accessToken: env('EXPO_ACCESS_TOKEN') || undefined },
+    web: vapid ? { vapid } : null,
+  };
 }

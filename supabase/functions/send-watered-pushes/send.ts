@@ -20,8 +20,6 @@ import { strings } from '../../../src/strings.ts';
 import { call, type RpcDatabase } from '../_shared/database.ts';
 import { deliver, type Outcome, type PushDevice, type Pushes, worthRetrying } from '../_shared/push-devices.ts';
 
-export { EXPO_PUSH_URL } from '../_shared/expo-push.ts';
-
 /** The database calls the job needs, with the service role key. */
 export type WateredPushesDatabase = RpcDatabase<'claim_watered_pushes' | 'release_watered_pushes' | 'forget_devices'>;
 
