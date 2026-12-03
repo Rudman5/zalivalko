@@ -76,7 +76,7 @@ export default function AgendaScreen() {
   const { width } = useWindowDimensions();
   const { session } = useSession();
   const memberId = session?.user.id ?? null;
-  const { household, members, refresh: refreshHousehold } = useMyHousehold();
+  const { household, members: loadedMembers, refresh: refreshHousehold } = useMyHousehold();
   const [loaded, setLoaded] = useState<{ plants: Plant[]; rooms: Room[] } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   /** What this device last loaded, read when loading fails (e.g. no signal). */
@@ -85,6 +85,9 @@ export default function AgendaScreen() {
   const [roomFilter, setRoomFilter] = useState<string>(ALL);
   // Loaded on this visit, else the last known Agenda once loading has failed.
   const data = loaded ?? (loadFailed ? lastKnown : null);
+  // Opened without a signal, the Household's Members come from the last known Agenda too, so
+  // Waterings (the Member's own queued ones as well) are named rather than "a former Member".
+  const members = loadedMembers.length > 0 ? loadedMembers : (lastKnown?.members ?? []);
   const photoUrls = usePhotoUrls((data?.plants ?? []).map((p) => p.photoPath));
 
   const reload = useCallback(async () => {
@@ -106,9 +109,9 @@ export default function AgendaScreen() {
     if (!loaded || !household || !memberId) return;
     const { plants, rooms } = loaded;
     void offlineAgenda
-      .save(memberId, { householdName: household.name, winter: household.winter, plants, rooms })
+      .save(memberId, { householdName: household.name, winter: household.winter, members: loadedMembers, plants, rooms })
       .catch(() => {});
-  }, [loaded, household, memberId]);
+  }, [loaded, household, loadedMembers, memberId]);
 
   // Without a signal, keep trying, and try again when the app comes back to the foreground,
   // so the Agenda reloads (and the note goes) once the connection returns.

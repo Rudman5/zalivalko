@@ -40,6 +40,10 @@ function plant(id: string, name: string, roomId: string, wateredAt: string, summ
 const loaded: AgendaData = {
   householdName: 'Flat on Trubarjeva',
   winter: DEFAULT_WINTER,
+  members: [
+    { id: ana, email: 'ana@example.com', displayName: 'Ana', joinedAt: '2026-09-01T08:00:00.000Z' },
+    { id: bor, email: 'bor@example.com', displayName: null, joinedAt: '2026-09-02T08:00:00.000Z' },
+  ],
   rooms: [
     { id: 'living', name: 'Living room' },
     { id: 'balcony', name: 'Balcony' },
@@ -119,6 +123,26 @@ describe('the last known Agenda', () => {
     await Promise.all([saving, clearing]);
 
     expect(await offline.read(ana)).toBeNull();
+  });
+
+  it('keeps the Household’s Members, so who watered a Plant is named offline', async () => {
+    const storage = deviceStorage();
+    await createOfflineAgenda({ storage }).save(ana, loaded);
+
+    const lastKnown = await createOfflineAgenda({ storage }).read(ana);
+
+    expect(lastKnown?.members.map((m) => [m.id, m.displayName ?? m.email])).toEqual([
+      [ana, 'Ana'],
+      [bor, 'bor@example.com'],
+    ]);
+  });
+
+  it('read from a copy saved before it kept the Members, has none rather than failing', async () => {
+    const storage = deviceStorage();
+    const { members: _, ...withoutMembers } = loaded;
+    storage.saved = JSON.stringify({ memberId: ana, data: withoutMembers });
+
+    expect(await createOfflineAgenda({ storage }).read(ana)).toEqual({ ...withoutMembers, members: [] });
   });
 
   it('is none when nothing was saved, or what was saved is unreadable', async () => {

@@ -2,6 +2,7 @@
 // can still be shown without a connection. Only the Agenda uses it. It knows nothing of React,
 // Supabase or React Native: the app hands it a storage.
 
+import type { Member } from '../data/households.ts';
 import type { Plant } from '../data/plants.ts';
 import type { Room } from '../data/rooms.ts';
 import type { Winter } from '../watering-rules/index.ts';
@@ -10,6 +11,8 @@ import type { Winter } from '../watering-rules/index.ts';
 export type AgendaData = {
   householdName: string;
   winter: Winter;
+  /** The Household's Members, so who watered a Plant (the Member themself, too) is named offline. */
+  members: Member[];
   rooms: Room[];
   plants: Plant[];
 };
@@ -51,7 +54,9 @@ export function createOfflineAgenda(options: { storage: SnapshotStorage }): Offl
       await last.catch(() => {});
       const snapshot = parse(await storage.read().catch(() => null));
       // Someone else signed in on this device: it's not theirs to see.
-      return snapshot?.memberId === memberId ? snapshot.data : null;
+      if (snapshot?.memberId !== memberId) return null;
+      // A copy saved before it kept the Members has none.
+      return { ...snapshot.data, members: snapshot.data.members ?? [] };
     },
     clear() {
       return inOrder(() => storage.remove());
