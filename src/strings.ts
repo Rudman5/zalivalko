@@ -348,6 +348,12 @@ export const strings = {
     digestTitle: (count: number) => (count === 1 ? '1 plant needs water' : `${count} plants need water`), // glossary-ok: a Plant needing water, not the Agenda
     digestBody: (plants: readonly string[]) => plants.join(', '),
     wateredAllAction: 'Watered all',
+    // On iPhone, what replaces a Reminder when another Member waters its Plant.
+    wateredByTitle: (plant: string) => plant,
+    wateredByBody: (who: string) => `Watered by ${who}`,
+    // ...and a digest whose last Plant they watered.
+    allWateredTitle: 'All watered',
+    allWateredBody: (plant: string, who: string) => `${plant} watered by ${who}`,
   },
   leaveHousehold: {
     title: (household: string) => `Leave ${household}?`,

@@ -18,6 +18,12 @@ export type DigestData = { type: 'digest'; plantIds: string[]; plantNames: strin
 /** The silent push that another Member watered a Plant. */
 export type WateredData = { type: 'watered'; plantId: string };
 
+/**
+ * The watered push as a browser gets it, which must show something: also the Plant's Name and
+ * the waterer's name, for the notification that replaces the Reminder.
+ */
+export type WebWateredData = WateredData & { plantName: string; wateredBy: string };
+
 /** What a pushed notification carries. */
 export type PushData = ReminderData | DigestData | WateredData;
 
@@ -48,6 +54,13 @@ export function asDigestData(data: unknown): ReceivedDigest | null {
 export function asWateredData(data: unknown): WateredData | null {
   if (!isObject(data) || data.type !== 'watered' || typeof data.plantId !== 'string') return null;
   return { type: 'watered', plantId: data.plantId };
+}
+
+/** A browser's watered push data, or null if `data` isn't one with the Plant's and waterer's names. */
+export function asWebWateredData(data: unknown): WebWateredData | null {
+  const watered = asWateredData(data);
+  if (!watered || !isObject(data) || typeof data.plantName !== 'string' || typeof data.wateredBy !== 'string') return null;
+  return { ...watered, plantName: data.plantName, wateredBy: data.wateredBy };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
