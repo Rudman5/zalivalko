@@ -72,8 +72,9 @@ export async function openFromTap(data: unknown, windows: WorkerWindows): Promis
     await windows.openWindow(destination ? addressOf(destination) : '/');
     return;
   }
-  await open.focus();
+  // Told first, so the app switches screen even if the browser refuses to focus it.
   if (destination) open.postMessage({ type: TAP_MESSAGE, destination });
+  await open.focus();
 }
 
 /** The destination in a message from the worker, or null if it isn't a tap message. */

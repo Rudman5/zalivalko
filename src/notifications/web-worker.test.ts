@@ -72,8 +72,8 @@ describe('tapping a Web Push', () => {
     await openFromTap(reminder, fake);
 
     expect(did).toEqual([
-      'focused https://zalivalko.netlify.app/settings',
       'told https://zalivalko.netlify.app/settings {"type":"zalivalko.reminder-tap","destination":{"to":"plant","plantId":"fern"}}',
+      'focused https://zalivalko.netlify.app/settings',
     ]);
   });
 
@@ -82,7 +82,7 @@ describe('tapping a Web Push', () => {
 
     await openFromTap(digest, fake);
 
-    expect(did[1]).toBe(
+    expect(did[0]).toBe(
       'told https://zalivalko.netlify.app/ {"type":"zalivalko.reminder-tap","destination":{"to":"agenda","plantIds":["monstera","fern"]}}',
     );
   });

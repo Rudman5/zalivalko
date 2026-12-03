@@ -20,3 +20,9 @@ The sender is `supabase/functions/_shared/web-push.ts`: VAPID (RFC 8292) and aes
 
 ## Vitest in a nested worktree
 - `tsconfig.json` excludes `supabase/functions`, so for those files Vite's oxc transform looked for a tsconfig further up. A worktree under `.claude/worktrees/` inside another checkout then found that checkout's tsconfig and failed with "Failed to load tsconfig 'expo/tsconfig.base.json'" (verified). Fixed by `supabase/functions/tsconfig.json`, which stops the search inside the repo; keep it.
+
+## The service worker in Chrome (verified, ticket 09)
+- Checked in headless Chrome over the DevTools protocol, against the web export and local Supabase: `Browser.grantPermissions` for `notifications`, then a real `pushManager.subscribe` returns an `fcm.googleapis.com` endpoint, which `register_web_device` accepts. `ServiceWorker.deliverPushMessage` fires the worker's `push` event; it is sometimes dropped while the worker is idle, so deliver until the notification shows.
+- A notification shown with the same `tag` replaces the earlier one (`getNotifications()` lists only the newer).
+- A tap can be simulated inside the worker with `self.dispatchEvent(new NotificationEvent('notificationclick', { notification }))`, using a notification from `registration.getNotifications()`. Without a real click there is no user activation, so `clients.openWindow` and `client.focus()` may be refused. That's why the worker posts the destination to the open window before focusing it.
+- `Notification.requestPermission()` must be the first thing awaited after the tap: iOS only shows the prompt from a user gesture.
