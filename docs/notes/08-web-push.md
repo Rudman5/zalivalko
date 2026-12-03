@@ -26,3 +26,8 @@ The sender is `supabase/functions/_shared/web-push.ts`: VAPID (RFC 8292) and aes
 - A notification shown with the same `tag` replaces the earlier one (`getNotifications()` lists only the newer).
 - A tap can be simulated inside the worker with `self.dispatchEvent(new NotificationEvent('notificationclick', { notification }))`, using a notification from `registration.getNotifications()`. Without a real click there is no user activation, so `clients.openWindow` and `client.focus()` may be refused. That's why the worker posts the destination to the open window before focusing it.
 - `Notification.requestPermission()` must be the first thing awaited after the tap: iOS only shows the prompt from a user gesture.
+
+## Opening offline and new versions (verified, ticket 11)
+- Checked in Playwright's Chromium against two web exports served by a Netlify-like static server, with a stub Supabase; "no signal" was both servers stopped. The worker installed, controlled the page and cached all 40 exported files; offline, `/` and `/plants/<id>` opened from the cached `/`, with the offline Agenda and its note; Watered queued and was sent once the servers were back. After switching the server to the second export, the next open loaded the new bundle (navigations go to the network first), and once the new worker activated only its cache was left. Offline again, the new build opened from the cache.
+- The app page is cached as `/`, never `/index.html`: Netlify can redirect `/index.html` to `/`, and a page can't be opened from a redirected answer.
+- A failed `cache.addAll` (one missing file) fails the install, so a half-saved version never takes over and the previous worker keeps serving.
