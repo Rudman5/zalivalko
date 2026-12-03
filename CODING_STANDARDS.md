@@ -8,6 +8,7 @@ Judgement calls for review. The mechanical rules (glossary words, pure Watering 
 - **Realtime DELETE events aren't filtered by RLS**: every subscriber gets the deleted row's primary key. Treat Realtime events as a signal to reload, and keep anything but ids out of what a DELETE carries.
 - **Guessable access secrets** (invite codes and the like) need enough entropy to resist guessing *and* a limit on wrong attempts per person, enforced in the database.
 - **Outside services are called through the shared safe fetch** (`fetchJson` in `supabase/functions/_shared/outside-service.ts`), whose `OutsideServiceError` never carries the request URL. Keys that travel in a query string must never reach an error message, a log line or a response.
+- **Push senders are the one exception** (`_shared/expo-push.ts`, `_shared/web-push.ts`). They call `fetch` directly, because push services answer 201 with an empty body that `fetchJson` can't read, and because the job needs the status itself (gone, unreachable or refused). A Web Push endpoint is a secret address: it never reaches a log line, an error message or a response. Log the status or the error's name only.
 - **Untrusted request bodies are read through the bounded reader** (`readJson` / `readAtMost` in `_shared/read-at-most.ts`) with a limit sized to the largest legitimate body.
 - Secret and service keys live only in Edge Function secrets and Vault, never in the app or a migration.
 
