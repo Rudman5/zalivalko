@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { useSession } from '@/auth/session';
 import { showDialog } from '@/components/dialog';
-import { useColors } from '@/components/ui';
+import { Body, Button, Card, useColors } from '@/components/ui';
 import type { Member } from '@/data/households';
 import { undoWatering, WateringError, type Watering } from '@/data/waterings';
 import { dayHere, today } from '@/lib/days';
@@ -82,6 +82,37 @@ export function useWateringActions(afterChange: (plantId: string) => Promise<voi
       />
     ) : null,
   };
+}
+
+/**
+ * Watered all for the Plants of a digest whose Reminder was tapped on the website, where
+ * notifications have no buttons. Lists the ones still to water; each gets a Watering by the
+ * signed-in Member through the offline queue, as Watered all on an Android digest does.
+ */
+export function WateredAll({ plants, onWatered }: { plants: { id: string; name: string }[]; onWatered: () => void }) {
+  const { session } = useSession();
+  const [busy, setBusy] = useState(false);
+  if (plants.length === 0) return null;
+
+  async function waterAll() {
+    if (!session) return;
+    setBusy(true);
+    try {
+      for (const plant of plants) await wateringQueue.water(plant.id, session.user.id);
+      onWatered();
+    } catch {
+      showDialog({ title: strings.agenda.wateredAllFailed });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <Body>{strings.agenda.wateredAllHelp(plants.map((p) => p.name))}</Body>
+      <Button title={strings.agenda.wateredAll} busy={busy} onPress={waterAll} />
+    </Card>
+  );
 }
 
 /** Who did a Watering, as the Household knows them. */

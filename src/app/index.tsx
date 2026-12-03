@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   AppState,
@@ -18,7 +18,7 @@ import { PlantPhoto, usePhotoUrls } from '@/components/photos';
 import { Chips } from '@/components/plants';
 import { AskForReminders } from '@/components/reminders';
 import { Body, Button, ErrorText, TextButton, useColors } from '@/components/ui';
-import { RoundWaterButton, useWateringActions, wateredByName } from '@/components/watering';
+import { RoundWaterButton, useWateringActions, WateredAll, wateredByName } from '@/components/watering';
 import type { Member } from '@/data/households';
 import { listPlants, type Plant } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
@@ -26,6 +26,7 @@ import { useMyHousehold } from '@/households/my-household';
 import { dayHere, formatDay, today as todayHere } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { useOpenPlantFromReminder } from '@/notifications/reminders';
+import { WATERED_ALL_PARAM } from '@/notifications/web-worker';
 import { offlineAgenda, type AgendaData } from '@/offline-agenda/app';
 import { strings } from '@/strings';
 import { withPending } from '@/watering-queue/pending';
@@ -151,6 +152,7 @@ export default function AgendaScreen() {
     .filter((p) => filter === ALL || p.roomId === filter)
     .map((p) => toAgendaRow(p, roomNames, today, winter));
   const groups = agenda(rows, today, winter);
+  const digestStillDue = useDigestStillDue(data?.plants ?? [], pending, roomNames, today, winter);
   const wide = width >= COLUMNS_FROM_WIDTH;
 
   function renderGroup(group: AgendaGroup) {
@@ -237,6 +239,7 @@ export default function AgendaScreen() {
             </View>
           ) : (
             <>
+              <WateredAll plants={digestStillDue} onWatered={() => router.setParams({ [WATERED_ALL_PARAM]: undefined })} />
               <Button title={t.addPlant} onPress={() => router.push('/plants/new')} />
               {data.plants.length === 0 ? (
                 <Body muted>{t.noPlants}</Body>
@@ -272,6 +275,27 @@ export default function AgendaScreen() {
       {toast}
     </SafeAreaView>
   );
+}
+
+/**
+ * The Plants of a tapped digest (the Agenda's address lists them, see web-worker.ts) that are
+ * still overdue or due today, in every Room, for Watered all at the top.
+ */
+function useDigestStillDue(
+  plants: Plant[],
+  pending: Parameters<typeof withPending>[1],
+  roomNames: Map<string, string>,
+  today: string,
+  winter: Winter,
+): { id: string; name: string }[] {
+  const param = useLocalSearchParams<{ [WATERED_ALL_PARAM]?: string }>()[WATERED_ALL_PARAM];
+  if (!param) return [];
+  const listed = new Set(param.split(','));
+  const rows = withPending(plants, pending)
+    .filter((p) => listed.has(p.id))
+    .map((p) => toAgendaRow(p, roomNames, today, winter));
+  const due = agenda(rows, today, winter);
+  return [...due.overdue, ...due.today].map((entry) => ({ id: entry.plant.plant.id, name: entry.plant.plant.name }));
 }
 
 /** What an Agenda row says under the Plant's Name, after its Room. */

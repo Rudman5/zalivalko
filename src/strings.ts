@@ -60,6 +60,10 @@ export const strings = {
   },
   agenda: {
     addPlant: 'Add Plant',
+    // Opened from a tapped digest on the website, where notifications have no buttons.
+    wateredAll: 'Watered all',
+    wateredAllHelp: (names: string[]) => `Still to water from your Reminder: ${names.join(', ')}.`,
+    wateredAllFailed: "Couldn't save the Waterings. Try again.",
     winterIntervals: 'Winter intervals',
     summerIntervals: 'Summer intervals',
     filterLabel: 'Filter by Room',
