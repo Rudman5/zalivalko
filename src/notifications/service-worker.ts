@@ -1,12 +1,12 @@
 // The website's service worker, served at the site root as /service-worker.js and registered
 // by the app (reminders.web.ts). scripts/build-service-worker.mjs bundles this file and what it
-// imports into public/service-worker.js. It shows each Reminder pushed through Web Push and
-// opens the app where a tap leads (web-worker.ts), and keeps the app's files for opening offline
-// (../web-app/app-cache.ts). Never imported by the app itself.
+// imports into public/service-worker.js. It shows each Reminder pushed through Web Push, applies
+// watered pushes to them, opens the app where a tap leads (web-worker.ts), and keeps the
+// app's files for opening offline (../web-app/app-cache.ts). Never imported by the app itself.
 
 import { cacheAppFiles, NO_APP_FILES, type AppCacheScope, type AppFiles } from '../web-app/app-cache.ts';
 
-import { openFromTap, webNotification, type WorkerWindow } from './web-worker.ts';
+import { openFromTap, showPush, type WorkerWindow } from './web-worker.ts';
 
 // The few service worker types used here. The app's TypeScript lib is the DOM's, which lacks
 // the worker's own (ServiceWorkerGlobalScope and its events).
@@ -39,10 +39,9 @@ worker.addEventListener('push', (event) => {
   try {
     payload = event.data?.json() ?? null;
   } catch {
-    // Not JSON: webNotification still shows something.
+    // Not JSON: showPush still shows something.
   }
-  const { title, options } = webNotification(payload);
-  event.waitUntil(worker.registration.showNotification(title, options));
+  event.waitUntil(showPush(payload, worker.registration));
 });
 
 worker.addEventListener('notificationclick', (event) => {

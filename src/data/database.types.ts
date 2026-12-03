@@ -305,7 +305,7 @@ isOneToOne: false
                            },
 "claim_watered_pushes":
 { Args: Record<PropertyKey, never>; Returns: {
-              "plant_id": string,"queued_at": string,"tokens": (string)[],"watering_id": string
+              "devices": Json,"plant_id": string,"plant_name": string,"queued_at": string,"watered_by": string,"watering_id": string
             }[]
                            },
 "create_household":

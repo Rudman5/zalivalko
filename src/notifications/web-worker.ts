@@ -1,11 +1,12 @@
 // What the website's service worker does with a Web Push and with a tap on the notification it
 // shows. Knows nothing of the service worker's globals: service-worker.ts hands it the worker's
-// windows, so it is tested without a browser. Bundled into public/service-worker.js at build
+// notifications and windows, so it is tested without a browser. Bundled into public/service-worker.js at build
 // time (scripts/build-service-worker.mjs), so it imports only relative .ts files, no packages.
 
 import { strings } from '../strings.ts';
-import { asDigestData, asReminderData } from './payloads.ts';
+import { asDigestData, asReminderData, asWebWateredData, type WebWateredData } from './payloads.ts';
 import { reminderTapDestination, type ReminderTapDestination } from './reminder-actions.ts';
+import { dismissWateredReminders, type WateredPushDevice } from './watered-push.ts';
 
 /** A notification as `registration.showNotification(title, options)` takes it. */
 export type WebNotification = { title: string; options: { body: string; tag?: string; data: unknown } };
@@ -26,6 +27,65 @@ export function webNotification(payload: unknown): WebNotification {
   const data = payload.data ?? null;
   const tag = asReminderData(data)?.plantId ?? (asDigestData(data) ? DIGEST_TAG : undefined);
   return { title: payload.title, options: { body, ...(tag ? { tag } : {}), data } };
+}
+
+/** A notification the worker shows, as `registration.getNotifications()` lists it. */
+export type ShownNotification = { data: unknown; close(): void };
+
+/** What showing a push needs from the worker: its registration's notifications. */
+export type WorkerNotifications = {
+  getNotifications(): Promise<ShownNotification[]>;
+  showNotification(title: string, options: WebNotification['options']): Promise<unknown>;
+};
+
+/**
+ * Shows a Web Push. A watered push (another Member watered a Plant) replaces that Plant's
+ * Reminder with who watered it, and a digest listing the Plant with one listing the Plants still
+ * due (the same logic as on Android, watered-push.ts), or with All watered if none are left.
+ * It always shows something, as iOS requires: who watered it, if the Reminder is gone already.
+ */
+export async function showPush(payload: unknown, notifications: WorkerNotifications): Promise<void> {
+  const watered = asWebWateredData(isObject(payload) ? payload.data : null);
+  if (!watered) {
+    const { title, options } = webNotification(payload);
+    await notifications.showNotification(title, options);
+    return;
+  }
+
+  const shown = await notifications.getNotifications();
+  const hadReminder = shown.some((n) => asReminderData(n.data)?.plantId === watered.plantId);
+  const hadDigest = shown.some((n) => asDigestData(n.data)?.plantIds.includes(watered.plantId));
+  let digestLeft = false;
+  const device: WateredPushDevice = {
+    presentedNotifications: async () => shown.map((n, i) => ({ id: String(i), data: n.data })),
+    dismiss: async (id) => shown[Number(id)]?.close(),
+    present: async (digest) => {
+      digestLeft = true;
+      await notifications.showNotification(digest.title, { body: digest.body, tag: DIGEST_TAG, data: digest.data });
+    },
+  };
+  await dismissWateredReminders({ data: watered }, device);
+
+  if (hadDigest && !digestLeft) {
+    const { title, options } = allWateredNotification(watered);
+    await notifications.showNotification(title, options);
+  }
+  if (hadReminder || !hadDigest) {
+    const title = isObject(payload) && typeof payload.title === 'string' ? payload.title : watered.plantName;
+    const body = isObject(payload) && typeof payload.body === 'string' ? payload.body : '';
+    await notifications.showNotification(title, { body, tag: watered.plantId, data: watered });
+  }
+}
+
+function allWateredNotification(watered: WebWateredData): WebNotification {
+  return {
+    title: strings.reminders.allWateredTitle,
+    options: {
+      body: strings.reminders.allWateredBody(watered.plantName, watered.wateredBy),
+      tag: DIGEST_TAG,
+      data: watered,
+    },
+  };
 }
 
 /** The app's address for a tapped notification's data: the Plant, or the Agenda. */

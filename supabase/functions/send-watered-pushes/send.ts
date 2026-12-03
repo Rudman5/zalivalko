@@ -1,17 +1,22 @@
-// Sends a silent push for each newly recorded Watering to the other Members' devices, so the
-// app can dismiss that Plant's Reminder there.
+// Sends a push for each newly recorded Watering to the other Members' devices, so they can
+// clear that Plant's Reminder there.
 //
 // Only relative imports, so the Edge Function (Deno) and the integration tests (Node, against
-// a fake Expo push server) run the same code.
+// a fake Expo push server and a fake Web Push service) run the same code.
 //
 // Waterings are queued in watered_pushes by the database, whichever way they were recorded.
-// A Watering whose push reached none of the devices (Expo couldn't be reached) goes back on
-// the queue for the next run. Delivery isn't guaranteed: Android may drop a data push, and the
-// Reminder then stays up until the Member dismisses it.
+// Android devices get a silent push, which dismisses the Reminder. A browser must show
+// something for every push, so it gets one only if its Member had a Reminder for the Plant
+// today (the database decides), naming the Plant and who watered it, which replaces that
+// Reminder. A Watering whose push reached none of its devices (no push service took it) goes
+// back on the queue for the next run. A device its push service says is gone is forgotten.
+// Delivery isn't guaranteed: Android may drop a data push, and the Reminder then stays up until
+// the Member dismisses it.
 
-import type { WateredData } from '../../../src/notifications/payloads.ts';
+import type { WateredData, WebWateredData } from '../../../src/notifications/payloads.ts';
+import { strings } from '../../../src/strings.ts';
 import { call, type RpcDatabase } from '../_shared/database.ts';
-import { deviceGone, type ExpoPush, sendPushes } from '../_shared/expo-push.ts';
+import { deliver, type PushDevice, type Pushes } from '../_shared/push-devices.ts';
 
 export { EXPO_PUSH_URL } from '../_shared/expo-push.ts';
 
@@ -20,12 +25,13 @@ export type WateredPushesDatabase = RpcDatabase<'claim_watered_pushes' | 'releas
 
 export type SendWateredPushesOptions = {
   db: WateredPushesDatabase;
-  push: ExpoPush;
+  push: Pushes;
 };
 
 /**
- * A data-only push: no title or body, so nothing is shown. On Android it runs the app's
- * notification task even when the app is closed; `priority: 'high'` gets it through Doze.
+ * A data-only push to an Expo device: no title or body, so nothing is shown. On Android it
+ * runs the app's notification task even when the app is closed; `priority: 'high'` gets it
+ * through Doze.
  */
 export type WateredPushMessage = {
   to: string;
@@ -35,27 +41,38 @@ export type WateredPushMessage = {
   contentAvailable: true;
 };
 
-type Claimed = { watering_id: string; plant_id: string; queued_at: string; tokens: string[] };
+/** A watered push as a browser gets it, JSON in the Web Push message: what to show, and the data. */
+export type WateredWebPayload = { title: string; body: string; data: WebWateredData };
 
-/** Sends the queued Waterings' pushes; returns how many messages Expo accepted. */
+type Claimed = {
+  watering_id: string;
+  plant_id: string;
+  queued_at: string;
+  plant_name: string;
+  /** Null if the waterer has left the Household since. */
+  watered_by: string | null;
+  devices: PushDevice[];
+};
+
+/** Sends the queued Waterings' pushes; returns how many messages a push service took. */
 export async function sendWateredPushes({ db, push }: SendWateredPushesOptions): Promise<{ sent: number }> {
   const claimed = (await call(db, 'claim_watered_pushes')) as Claimed[];
-  const messages = claimed.flatMap((watering) =>
-    watering.tokens.map((to) => ({ watering, message: toMessage(watering.plant_id, to) })),
-  );
+  const deliveries = claimed.flatMap((watering) => {
+    const expo = toMessage(watering.plant_id);
+    const web = toWebPayload(watering);
+    return watering.devices.map((device) => ({ watering, device, expo, web }));
+  });
 
   let sent = 0;
   const reached = new Set<string>();
   const failed = new Set<string>();
   const gone: string[] = [];
-  const tickets = await sendPushes(push, messages.map((m) => m.message));
-  messages.forEach(({ watering, message }, i) => {
-    const ticket = tickets[i];
-    if (ticket?.status === 'ok') {
+  const outcomes = await deliver(push, deliveries);
+  deliveries.forEach(({ watering, device }, i) => {
+    if (outcomes[i] === 'delivered') {
       sent++;
       reached.add(watering.watering_id);
-    } else if (deviceGone(ticket)) gone.push(message.to);
-    else if (ticket) console.error(`Expo refused a watered push: ${ticket.message}`);
+    } else if (outcomes[i] === 'gone') gone.push(device.token);
     else failed.add(watering.watering_id);
   });
 
@@ -69,6 +86,15 @@ export async function sendWateredPushes({ db, push }: SendWateredPushesOptions):
   return { sent };
 }
 
-function toMessage(plantId: string, to: string): WateredPushMessage {
-  return { to, data: { type: 'watered', plantId }, priority: 'high', contentAvailable: true };
+function toMessage(plantId: string): Omit<WateredPushMessage, 'to'> {
+  return { data: { type: 'watered', plantId }, priority: 'high', contentAvailable: true };
+}
+
+function toWebPayload(watering: Claimed): WateredWebPayload {
+  const wateredBy = watering.watered_by ?? strings.watering.formerMember;
+  return {
+    title: strings.reminders.wateredByTitle(watering.plant_name),
+    body: strings.reminders.wateredByBody(wateredBy),
+    data: { type: 'watered', plantId: watering.plant_id, plantName: watering.plant_name, wateredBy },
+  };
 }

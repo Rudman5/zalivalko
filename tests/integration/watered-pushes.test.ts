@@ -1,20 +1,22 @@
 import { createServer, type Server } from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createHousehold, joinHousehold } from '../../src/data/households.ts';
+import { createHousehold, joinHousehold, setMyDisplayName } from '../../src/data/households.ts';
 import { createPlant } from '../../src/data/plants.ts';
-import { registerDevice, registerWebDevice } from '../../src/data/reminders.ts';
+import { listMyDevices, registerDevice, registerWebDevice, setMyReminderSettings } from '../../src/data/reminders.ts';
 import { createRoom } from '../../src/data/rooms.ts';
 import { undoWatering, waterPlant } from '../../src/data/waterings.ts';
 import {
   sendWateredPushes,
   type WateredPushMessage,
 } from '../../supabase/functions/send-watered-pushes/send.ts';
+import { generateVapidKeys } from '../../supabase/functions/_shared/web-push.ts';
+import { startFakeWebPush } from './fake-web-push.ts';
 import { admin, resetData, signInAsNewPerson } from './helpers.ts';
 
 // When a Member records a Watering, the other Members' devices get a silent push so they can
 // dismiss that Plant's Reminder. The send-watered-pushes job runs here in Node with the secret
-// key, as the Edge Function runs it, against a fake Expo push server.
+// key, as the Edge Function runs it, against a fake Expo push server and a fake Web Push service.
 
 const FAKE_PUSH_PORT = 48601;
 let received: WateredPushMessage[] = [];
@@ -38,18 +40,32 @@ beforeAll(async () => {
     });
   });
   await new Promise<void>((resolve) => server.listen(FAKE_PUSH_PORT, '127.0.0.1', resolve));
+  vapid = { ...(await generateVapidKeys()), subject: 'mailto:plants@example.com' };
+  webPush = await startFakeWebPush(vapid.publicKey);
 });
 
-afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+let vapid: { publicKey: string; privateKey: string; subject: string };
+let webPush: Awaited<ReturnType<typeof startFakeWebPush>>;
+
+afterAll(async () => {
+  await webPush.close();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
 
 beforeEach(async () => {
   await resetData();
   received = [];
   reachable = true;
+  webPush.reset();
+});
+
+afterEach(() => {
+  // Every Web Push carried a VAPID authorisation the push service accepted.
+  expect(webPush.state.refused).toEqual([]);
 });
 
 function run() {
-  return sendWateredPushes({ db: admin, push: { url: pushUrl } });
+  return sendWateredPushes({ db: admin, push: { expo: { url: pushUrl }, web: { vapid, fetch: webPush.fetch } } });
 }
 
 /** Ana, Bor and Cene share a flat with a Fern; each has registered their phone, Bor a tablet too. */
@@ -98,23 +114,6 @@ describe('a Watering', () => {
         contentAvailable: true,
       });
     }
-  });
-
-  it('is not sent through Expo to a Member’s browser', async () => {
-    const { ana, cene, fern } = await flatWithAFern();
-    await registerWebDevice(cene.client, {
-      endpoint: 'https://web.push.apple.com/cene-iphone',
-      keys: {
-        p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
-        auth: 'BTBZMqHH6r4Tts7J_aSIgg',
-      },
-    });
-
-    await waterPlant(ana.client, fern.id);
-    await run();
-
-    expect(received.map((m) => m.to)).not.toContain('https://web.push.apple.com/cene-iphone');
-    expect(received.map((m) => m.to)).toContain('ExponentPushToken[cene-phone]');
   });
 
   it('is pushed however it was recorded, once, even when the same tap is sent again', async () => {
@@ -166,5 +165,138 @@ describe('a Watering', () => {
     await undoWatering(ana.client, watering.id);
 
     expect(await run()).toEqual({ sent: 0 });
+  });
+});
+
+describe('a Watering, for a Member’s browser', () => {
+  /** Cene's iPhone web app, subscribed with the fake push service and registered. */
+  async function cenesIphone(cene: { client: Parameters<typeof registerWebDevice>[0] }) {
+    const browser = await webPush.subscribe('cene-iphone');
+    const { endpoint, p256dh, auth } = browser.subscription;
+    await registerWebDevice(cene.client, { endpoint, keys: { p256dh, auth } });
+    return endpoint;
+  }
+
+  /** The Member's day now, in their time zone (`YYYY-MM-DD`). */
+  function dayIn(timeZone: string, offsetDays = 0): string {
+    const at = new Date(Date.now() + offsetDays * 24 * 3600 * 1000);
+    return at.toLocaleDateString('en-CA', { timeZone });
+  }
+
+  /** Records that the Member was sent a Reminder for the Plant on `day`, as send-reminders does. */
+  async function remindedOn(memberId: string, plantId: string, day: string) {
+    const { error } = await admin.from('reminders_sent').insert({ member_id: memberId, plant_id: plantId, day });
+    if (error) throw error;
+  }
+
+  it('is pushed with the Plant’s Name and the waterer’s name when the Member had a Reminder for it today', async () => {
+    const { ana, cene, fern } = await flatWithAFern();
+    await setMyDisplayName(ana.client, 'Ana');
+    // A time zone whose day isn't UTC's right now, so "today" must be the Member's day.
+    const timeZone = dayIn('Pacific/Kiritimati') !== dayIn('UTC') ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
+    await setMyReminderSettings(cene.client, { timeZone });
+    const iphone = await cenesIphone(cene);
+    await remindedOn(cene.id, fern.id, dayIn(timeZone));
+
+    await waterPlant(ana.client, fern.id);
+    expect(await run()).toEqual({ sent: 4 });
+
+    expect(webPush.state.received).toEqual([
+      {
+        endpoint: iphone,
+        payload: {
+          title: 'Fern',
+          body: 'Watered by Ana',
+          data: { type: 'watered', plantId: fern.id, plantName: 'Fern', wateredBy: 'Ana' },
+        },
+      },
+    ]);
+    // Android phones get the same silent push as before.
+    expect(received.map((m) => m.to)).toContain('ExponentPushToken[cene-phone]');
+    expect(received.find((m) => m.to === 'ExponentPushToken[cene-phone]')).toEqual({
+      to: 'ExponentPushToken[cene-phone]',
+      data: { type: 'watered', plantId: fern.id },
+      priority: 'high',
+      contentAvailable: true,
+    });
+  });
+
+  it('names the waterer by email when they have no display name', async () => {
+    const { ana, cene, fern } = await flatWithAFern();
+    await cenesIphone(cene);
+    await remindedOn(cene.id, fern.id, dayIn('UTC'));
+    const { data: me } = await ana.client.auth.getUser();
+
+    await waterPlant(ana.client, fern.id);
+    await run();
+
+    expect(webPush.state.received.map((m) => (m.payload as { body: string }).body)).toEqual([
+      `Watered by ${me.user!.email}`,
+    ]);
+  });
+
+  it('is not pushed to a browser whose Member had no Reminder for the Plant today', async () => {
+    const { ana, bor, cene, fern } = await flatWithAFern();
+    await cenesIphone(cene);
+    await remindedOn(cene.id, fern.id, dayIn('UTC', -1)); // yesterday's
+    const [living] = (await admin.from('rooms').select('id')).data!;
+    const basil = await createPlant(ana.client, {
+      roomId: living.id,
+      name: 'Basil',
+      description: '',
+      intervals: { summer: 3, winter: 6 },
+      lastWateredAt: '2026-10-10T10:00:00Z',
+    });
+    await remindedOn(cene.id, basil.id, dayIn('UTC')); // another Plant's
+    await remindedOn(bor.id, fern.id, dayIn('UTC')); // another Member's
+    await run(); // the Basil's first Watering
+    received = [];
+    webPush.reset();
+
+    await waterPlant(ana.client, fern.id);
+    expect(await run()).toEqual({ sent: 3 });
+
+    expect(webPush.state.received).toEqual([]);
+  });
+
+  it('is not pushed to the waterer’s own browser', async () => {
+    const { cene, fern } = await flatWithAFern();
+    await cenesIphone(cene);
+    await remindedOn(cene.id, fern.id, dayIn('UTC'));
+
+    await waterPlant(cene.client, fern.id);
+    await run();
+
+    expect(webPush.state.received).toEqual([]);
+  });
+
+  it('forgets a browser whose subscription the push service says is gone', async () => {
+    const { ana, cene, fern } = await flatWithAFern();
+    const iphone = await cenesIphone(cene);
+    await remindedOn(cene.id, fern.id, dayIn('UTC'));
+    webPush.state.gone.add(iphone);
+
+    await waterPlant(ana.client, fern.id);
+    await run();
+
+    expect(await listMyDevices(cene.client)).toEqual([{ token: 'ExponentPushToken[cene-phone]', platform: 'android' }]);
+  });
+
+  it('counts a push that reached only a browser, and retries one that reached nothing', async () => {
+    const { ana, bor, cene, fern } = await flatWithAFern();
+    for (const member of [bor, cene]) {
+      for (const { token } of await listMyDevices(member.client)) await admin.from('devices').delete().eq('token', token);
+    }
+    await cenesIphone(cene);
+    await remindedOn(cene.id, fern.id, dayIn('UTC'));
+    await waterPlant(ana.client, fern.id);
+
+    webPush.state.reachable = false;
+    expect(await run()).toEqual({ sent: 0 });
+    webPush.state.reachable = true;
+    expect(await run()).toEqual({ sent: 1 });
+    expect(await run()).toEqual({ sent: 0 });
+
+    expect(webPush.state.received).toHaveLength(1);
   });
 });
