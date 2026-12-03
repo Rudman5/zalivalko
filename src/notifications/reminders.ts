@@ -6,18 +6,13 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
-import {
-  getMyReminderSettings,
-  registerDevice,
-  setMyReminderSettings,
-  unregisterDevice,
-} from '@/data/reminders';
-import { deviceTimeZone } from '@/lib/days';
+import { registerDevice, unregisterDevice } from '@/data/reminders';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 
 import { REMINDERS_CHANNEL_ID } from './payloads';
 import { reminderTapDestination } from './reminder-actions';
+import { ASK_DISMISSED_KEY, syncTimeZone } from './reminders-shared';
 import { isWateredPush } from './watered-push';
 
 // Reminders on this device: the notification permission, the push token registered against the
@@ -29,7 +24,6 @@ import { isWateredPush } from './watered-push';
 export { REMINDERS_CHANNEL_ID };
 
 const TOKEN_KEY = 'zalivalko.pushToken';
-const ASK_DISMISSED_KEY = 'zalivalko.remindersAskDismissed';
 
 // Show Reminders that arrive while the app is open, too, but never the silent push that
 // someone watered a Plant.
@@ -82,13 +76,6 @@ export async function unregisterThisDevice(): Promise<void> {
   if (!token) return;
   await unregisterDevice(supabase, token);
   await AsyncStorage.removeItem(TOKEN_KEY);
-}
-
-/** Keeps the Member's time zone, which their Reminder time is read in, the device's. */
-async function syncTimeZone(): Promise<void> {
-  const settings = await getMyReminderSettings(supabase);
-  const timeZone = deviceTimeZone();
-  if (settings && settings.timeZone !== timeZone) await setMyReminderSettings(supabase, { timeZone });
 }
 
 /**

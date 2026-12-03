@@ -294,6 +294,9 @@ export const strings = {
     reminderTimeFailed: "Couldn't save the Reminder time. Check your connection and try again.",
     notificationsOff: 'Notifications are off for Zalivalko, so Reminders can’t reach this device.',
     turnOnNotifications: 'Turn on notifications',
+    // The website can't open the iPhone's settings, or ask again once refused.
+    notificationsRefusedOnWeb:
+      'To allow them, open the iPhone’s Settings, then Notifications, then Zalivalko, and turn on Allow Notifications.',
     pauseReminders: 'Pause Reminders',
     resumeReminders: 'Resume Reminders',
     pauseHelp: 'Going away? Pause your Reminders. Everyone else in the Household still gets theirs.',
