@@ -4,7 +4,7 @@
 // time (scripts/build-service-worker.mjs), so it imports only relative .ts files, no packages.
 
 import { strings } from '../strings.ts';
-import { asDigestData, asReminderData, asWebWateredData, type WebWateredData } from './payloads.ts';
+import { asDigestData, asReminderData, asWebWateredData, isObject, type WebWateredData } from './payloads.ts';
 import { reminderTapDestination, type ReminderTapDestination } from './reminder-actions.ts';
 import { dismissWateredReminders, type WateredPushDevice } from './watered-push.ts';
 
@@ -154,8 +154,4 @@ export function asTapMessage(message: unknown): ReminderTapDestination | null {
     return { to: 'agenda', plantIds: destination.plantIds.filter((id): id is string => typeof id === 'string') };
   }
   return null;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }

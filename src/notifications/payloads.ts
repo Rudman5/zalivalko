@@ -63,7 +63,8 @@ export function asWebWateredData(data: unknown): WebWateredData | null {
   return { ...watered, plantName: data.plantName, wateredBy: data.wateredBy };
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+/** Whether `value` is an object whose fields can be read, as received data must be checked. */
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
