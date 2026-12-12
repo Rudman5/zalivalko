@@ -17,7 +17,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 import { withCors } from '../_shared/cors.ts';
-import { bearerToken, json } from '../_shared/http.ts';
+import { bearerToken, json, serviceKey } from '../_shared/http.ts';
 import { readAtMost } from '../_shared/read-at-most.ts';
 import { identifySpecies, OutsideServiceError } from './identify.ts';
 
@@ -27,7 +27,7 @@ const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
-  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  serviceKey(),
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 

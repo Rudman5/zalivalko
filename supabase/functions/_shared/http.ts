@@ -11,13 +11,25 @@ export function bearerToken(req: Request): string | null {
   return req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || null;
 }
 
+/** The project's secret keys (`sb_secret_...`), as the runtime injects them. */
+function secretKeys(): string[] {
+  try {
+    const keys: unknown = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
+    return Object.values(keys as Record<string, unknown>).filter((k): k is string => typeof k === 'string');
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The key a function uses for its own database calls: a secret key when the project has one,
+ * else the legacy service role key. Newer hosted projects reject the legacy key outright.
+ */
+export function serviceKey(): string {
+  return secretKeys()[0] ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+}
+
 /** Whether `token` is the legacy service role key, or one of the project's secret keys. */
 export function isServiceKey(token: string): boolean {
-  if (token === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')) return true;
-  try {
-    const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
-    return Object.values(secretKeys).includes(token);
-  } catch {
-    return false;
-  }
+  return token === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || secretKeys().includes(token);
 }

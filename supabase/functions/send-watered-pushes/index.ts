@@ -10,11 +10,11 @@
 // pushesFromEnv in _shared/push-devices.ts.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-import { bearerToken, isServiceKey, json } from '../_shared/http.ts';
+import { bearerToken, isServiceKey, json, serviceKey } from '../_shared/http.ts';
 import { pushesFromEnv } from '../_shared/push-devices.ts';
 import { sendWateredPushes } from './send.ts';
 
-const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey(), {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 

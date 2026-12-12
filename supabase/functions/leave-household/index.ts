@@ -12,7 +12,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { withCors } from '../_shared/cors.ts';
-import { bearerToken, json } from '../_shared/http.ts';
+import { bearerToken, json, serviceKey } from '../_shared/http.ts';
 import { readJson } from '../_shared/read-at-most.ts';
 
 const PHOTOS_BUCKET = 'plant-photos';
@@ -21,7 +21,7 @@ const KNOWN_ERRORS = ['not_in_household', 'household_would_be_deleted'];
 
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
-  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  serviceKey(),
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 
