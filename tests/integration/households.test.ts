@@ -104,19 +104,11 @@ describe('limiting wrong invite codes', () => {
   });
 });
 
-describe('belonging to exactly one Household', () => {
-  it('stops a Member from creating or joining another Household', async () => {
+describe('belonging to a Household already', () => {
+  it('refuses joining it again, and keeps the person in it once', async () => {
     const ana = await signInAsNewPerson();
     const flat = await createHousehold(ana.client, 'Flat');
-    const bor = await signInAsNewPerson();
-    const cottage = await createHousehold(bor.client, 'Cottage');
 
-    await expect(createHousehold(ana.client, 'Second flat')).rejects.toEqual(
-      new HouseholdError('already_in_household'),
-    );
-    await expect(joinHousehold(ana.client, cottage.inviteCode)).rejects.toEqual(
-      new HouseholdError('already_in_household'),
-    );
     await expect(joinHousehold(ana.client, flat.inviteCode)).rejects.toEqual(
       new HouseholdError('already_in_household'),
     );

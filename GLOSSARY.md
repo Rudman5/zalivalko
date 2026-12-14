@@ -11,7 +11,7 @@ The group of people who share one set of plants and their watering duties.
 _Avoid_: Family, home, account, group
 
 **Member**:
-A person who belongs to a Household.
+A person who belongs to a Household. A person can be a Member of several Households, and has one of them open at a time: the app shows only the open one, while their Reminders come from all of them.
 _Avoid_: User, owner
 
 **Room**:

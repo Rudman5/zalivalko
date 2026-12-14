@@ -9,9 +9,10 @@ import { strings } from '@/strings';
 
 const t = strings.createHousehold;
 
-// On success the person has a Household, and the root layout switches to the Household's screens.
+// On success the new Household is open. For a first Household the root layout switches to the
+// Household's screens; for another one, this goes back to the Agenda.
 export default function CreateHouseholdScreen() {
-  const { refresh } = useMyHousehold();
+  const { household, refresh } = useMyHousehold();
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,13 +25,11 @@ export default function CreateHouseholdScreen() {
     try {
       await createHousehold(supabase, trimmed);
       await refresh();
+      if (household) router.dismissTo('/');
     } catch (e) {
       setBusy(false);
       if (e instanceof HouseholdError && e.reason === 'household_name_invalid') setError(t.nameRequired);
-      else if (e instanceof HouseholdError && e.reason === 'already_in_household') {
-        setError(strings.householdErrors.alreadyInHousehold);
-        await refresh();
-      } else setError(strings.householdErrors.network);
+      else setError(strings.householdErrors.network);
     }
   }
 

@@ -18,7 +18,7 @@ import { PlantPhoto, usePhotoUrls } from '@/components/photos';
 import { Chips, toAgendaRow, type AgendaRow } from '@/components/plants';
 import { PLANTS_AND_ROOMS, useRemembered } from '@/components/remembered';
 import { AskForReminders } from '@/components/reminders';
-import { Body, Button, ErrorText, useColors } from '@/components/ui';
+import { Body, Button, ErrorText, IconButton, useColors } from '@/components/ui';
 import { type StillDuePlant, useWateringActions, WaterButton, WateredAll, wateredByName } from '@/components/watering';
 import type { Member } from '@/data/households';
 import { listPlants, type Plant } from '@/data/plants';
@@ -186,9 +186,16 @@ export default function AgendaScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} />}>
         <View style={styles.page}>
           <View style={styles.top}>
-            <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
-              {household?.name ?? lastKnown?.householdName ?? strings.appName}
-            </Text>
+            <View style={styles.titleRow}>
+              <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+                {household?.name ?? lastKnown?.householdName ?? strings.appName}
+              </Text>
+              <IconButton
+                icon="swap-horizontal"
+                label={strings.households.switch}
+                onPress={() => router.push('/households')}
+              />
+            </View>
             <Text style={[styles.intervalsInForce, { backgroundColor: colors.chip, color: colors.muted }]}>
               {winterInForce ? t.winterIntervals : t.summerIntervals}
             </Text>
@@ -334,7 +341,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   scroll: { padding: 18, paddingBottom: 32 },
   page: { width: '100%', maxWidth: 1100, alignSelf: 'center', gap: 18 },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
   title: { flexShrink: 1, fontSize: 26, fontWeight: '700' },
   intervalsInForce: { fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99, overflow: 'hidden' },
   message: { gap: 12, maxWidth: 520 },

@@ -40,10 +40,12 @@ Deno.serve(withCors(Deno.env.get('ALLOWED_ORIGIN'), async (req) => {
   if (!auth.user) return json({ error: 'not_signed_in' }, 401);
 
   // Pl@ntNet's daily limit is shared by everyone, so only Members may spend it.
+  // A person can be in several Households: any one will do.
   const { data: member, error: memberError } = await admin
     .from('members')
     .select('household_id')
     .eq('user_id', auth.user.id)
+    .limit(1)
     .maybeSingle();
   if (memberError) {
     console.error(`Identification failed: ${memberError.message}`);

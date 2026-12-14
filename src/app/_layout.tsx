@@ -94,9 +94,13 @@ function Routes() {
         <Stack.Screen name="plants/[id]/index" />
         <Stack.Screen name="plants/[id]/edit" />
         <Stack.Screen name="leave-household" />
+        <Stack.Screen name="households" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && hasName && !inHousehold}>
         <Stack.Screen name="welcome" />
+      </Stack.Protected>
+      {/* The first Household, or another one. */}
+      <Stack.Protected guard={signedIn && hasName}>
         <Stack.Screen name="create-household" />
         <Stack.Screen name="join-household" />
       </Stack.Protected>

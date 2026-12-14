@@ -49,6 +49,19 @@ export const strings = {
     save: 'Continue',
     nameRequired: 'Enter a name of up to 40 characters.',
   },
+  households: {
+    title: 'Households',
+    switch: 'Switch Household',
+    body: "You're a Member of these Households. Tap one to open it: you see its Plants and get Reminders for all of them.",
+    open: 'Open',
+    openLabel: (name: string) => `${name}, open now`,
+    switchTo: (name: string) => `Open ${name}`,
+    create: 'Create a Household',
+    join: 'Join with an invite code',
+    loadFailed: "Couldn't load your Households. Check your connection and try again.",
+    switchFailed: "Couldn't open that Household. Check your connection and try again.",
+    retry: 'Try again',
+  },
   tabs: {
     agenda: 'Agenda',
     plants: 'Plants',
@@ -403,7 +416,7 @@ export const strings = {
     ok: 'OK',
   },
   householdErrors: {
-    alreadyInHousehold: 'You already belong to a Household.',
+    alreadyInHousehold: "You're already a Member of that Household.",
     loadFailed: "Couldn't load your Household. Check your connection and try again.",
     retry: 'Try again',
     network: "Something went wrong. Check your connection and try again.",

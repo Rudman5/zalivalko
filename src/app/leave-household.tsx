@@ -2,15 +2,16 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { Body, Button, ErrorText, Screen, Title } from '@/components/ui';
-import { HouseholdError, leaveHousehold } from '@/data/households';
+import { HouseholdError, leaveHousehold, listMyHouseholds } from '@/data/households';
 import { useMyHousehold } from '@/households/my-household';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 
 const t = strings.leaveHousehold;
 
-// Confirms leaving. The last Member is warned that the Household and all its data will be
-// deleted. Once the person has left, the root layout shows the "not in a Household yet" screen.
+// Confirms leaving the open Household. The last Member is warned that the Household and all its
+// data will be deleted. Once the person has left, their next Household opens on the Agenda, or,
+// in none, the root layout shows the "not in a Household yet" screen.
 export default function LeaveHouseholdScreen() {
   const { household, members, refresh } = useMyHousehold();
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +23,9 @@ export default function LeaveHouseholdScreen() {
     setError(null);
     try {
       await leaveHousehold(supabase, { deleteHousehold: isLastMember });
+      const others = await listMyHouseholds(supabase).catch(() => []);
       await refresh();
+      if (others.length > 0) router.dismissTo('/');
     } catch (e) {
       setBusy(false);
       // Everyone else left in the meantime: reload, which turns this into the deletion warning.

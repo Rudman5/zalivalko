@@ -31,7 +31,7 @@ function fail(error: { code: string; message: string }): never {
   if (error.code === FOREIGN_KEY_VIOLATION && error.message.includes('waterings_plant_fkey')) {
     throw new WateringError('plant_not_found');
   }
-  for (const reason of ['watering_not_found', 'not_latest_watering', 'only_watering'] as const) {
+  for (const reason of ['plant_not_found', 'watering_not_found', 'not_latest_watering', 'only_watering'] as const) {
     if (error.message === reason) throw new WateringError(reason);
   }
   throw new Error(error.message);

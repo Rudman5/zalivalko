@@ -11,7 +11,7 @@ const t = strings.joinHousehold;
 
 // On success the person has a Household, and the root layout switches to the Household's screens.
 export default function JoinHouseholdScreen() {
-  const { refresh } = useMyHousehold();
+  const { household, refresh } = useMyHousehold();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,13 +24,14 @@ export default function JoinHouseholdScreen() {
     try {
       await joinHousehold(supabase, code);
       await refresh();
+      // Another Household: back to the Agenda, now showing it. A first one switches screens by itself.
+      if (household) router.dismissTo('/');
     } catch (e) {
       setBusy(false);
       if (e instanceof HouseholdError && e.reason === 'invalid_invite_code') setError(t.invalidCode);
       else if (e instanceof HouseholdError && e.reason === 'too_many_attempts') setError(t.tooManyAttempts);
       else if (e instanceof HouseholdError && e.reason === 'already_in_household') {
         setError(strings.householdErrors.alreadyInHousehold);
-        await refresh();
       } else setError(strings.householdErrors.network);
     }
   }

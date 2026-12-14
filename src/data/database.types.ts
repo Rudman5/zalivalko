@@ -49,13 +49,7 @@ export type Database = {
                     "auth"?: string | null,"member_id"?: string,"p256dh"?: string | null,"platform"?: string,"token"?: string,"updated_at"?: string
                   }
                   Relationships: [
-                    {
-      foreignKeyName: "devices_member_id_fkey"
-      columns: ["member_id"]
-isOneToOne: false
-      referencedRelation: "members"
-      referencedColumns: ["user_id"]
-    }
+                    
                   ]
                 },"households": {
                   Row: {
@@ -104,12 +98,6 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "mutes_member_id_fkey"
-      columns: ["member_id"]
-isOneToOne: false
-      referencedRelation: "members"
-      referencedColumns: ["user_id"]
-    },{
       foreignKeyName: "mutes_plant_id_fkey"
       columns: ["plant_id"]
 isOneToOne: false
@@ -170,12 +158,6 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "reminder_snoozes_member_id_fkey"
-      columns: ["member_id"]
-isOneToOne: false
-      referencedRelation: "members"
-      referencedColumns: ["user_id"]
-    },{
       foreignKeyName: "reminder_snoozes_plant_id_fkey"
       columns: ["plant_id"]
 isOneToOne: false
@@ -196,12 +178,6 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "reminders_sent_member_id_fkey"
-      columns: ["member_id"]
-isOneToOne: false
-      referencedRelation: "members"
-      referencedColumns: ["user_id"]
-    },{
       foreignKeyName: "reminders_sent_plant_id_fkey"
       columns: ["plant_id"]
 isOneToOne: false
@@ -335,6 +311,9 @@ isOneToOne: false
 "forget_devices":
 { Args: { "tokens": (string)[] }; Returns: undefined
                            },
+"household_of_plant":
+{ Args: { "plant_id": string }; Returns: string
+                           },
 "join_household":
 { Args: { "invite_code": string }; Returns: {
               "created_at": string,
@@ -355,6 +334,11 @@ isOneToOne: false
       } },
 "leave_household":
 { Args: { "delete_household"?: boolean,"member_id": string }; Returns: string
+                           },
+"my_households":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "id": string,"name": string,"open": boolean
+            }[]
                            },
 "record_watering":
 { Args: { "plant_id": string,"watered_at": string,"watering_id": string }; Returns: {
@@ -449,6 +433,9 @@ isOneToOne: false
       } },
 "snooze_reminder":
 { Args: { "plant_id": string,"through": string }; Returns: undefined
+                           },
+"switch_household":
+{ Args: { "household_id": string }; Returns: undefined
                            },
 "undo_watering":
 { Args: { "watering_id": string }; Returns: undefined

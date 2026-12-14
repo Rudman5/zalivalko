@@ -26,6 +26,7 @@ import {
   useColors,
 } from '@/components/ui';
 import { useWateringActions, WaterButton, wateredAgo, wateredByName } from '@/components/watering';
+import { householdOfPlant, switchHousehold } from '@/data/households';
 import { deletePlant, getPlant, PlantError, type Plant } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
 import { listWaterings, type Watering } from '@/data/waterings';
@@ -54,6 +55,7 @@ export default function PlantScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const { household, members, refresh: refreshHousehold } = useMyHousehold();
+  const openHouseholdId = household?.id ?? null;
   // Opened from a list, it shows the Plant as the list had it while its own details load.
   const [loaded, setLoaded] = useRemembered<Loaded | null>(`plant:${id}`, () => fromList(id));
   const [failure, setFailure] = useState<string | null>(null);
@@ -74,10 +76,22 @@ export default function PlantScreen() {
       setLoaded({ plant, roomName: rooms.find((r) => r.id === plant.roomId)?.name ?? '', history });
       setFailure(null);
     } catch (e) {
+      const notFound = e instanceof PlantError && e.reason === 'plant_not_found';
+      // Opened from a Reminder for another of the Member's Households: open that one instead.
+      const elsewhere = notFound ? await householdOfPlant(supabase, id).catch(() => null) : null;
+      if (elsewhere && elsewhere !== openHouseholdId) {
+        try {
+          await switchHousehold(supabase, elsewhere);
+          await refreshHousehold();
+          return;
+        } catch {
+          // Shown as not loaded, below.
+        }
+      }
       setLoaded(null);
-      setFailure(e instanceof PlantError && e.reason === 'plant_not_found' ? t.gone : t.loadFailed);
+      setFailure(notFound && !elsewhere ? t.gone : t.loadFailed);
     }
-  }, [id, refreshHousehold, setLoaded]);
+  }, [id, refreshHousehold, setLoaded, openHouseholdId]);
 
   const { busyPlantId, water, undo, toast } = useWateringActions(load);
   // Other Members' changes, and Watered taps not sent yet.

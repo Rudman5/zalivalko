@@ -86,7 +86,7 @@ export function formatInviteCode(inviteCode: string): string {
   return inviteCode.match(/.{1,4}/g)?.join('-') ?? inviteCode;
 }
 
-/** Creates a Household with the signed-in person as its first Member. */
+/** Creates a Household with the signed-in person as its first Member, and opens it. */
 export async function createHousehold(client: Client, name: string): Promise<Household> {
   const { data, error } = await client.rpc('create_household', { name });
   if (error) fail(error);
@@ -94,8 +94,9 @@ export async function createHousehold(client: Client, name: string): Promise<Hou
 }
 
 /**
- * Joins the Household with this invite code, as typed (case, spaces and dashes don't matter).
- * After 5 wrong codes within an hour, refuses with `too_many_attempts` whatever the code.
+ * Joins the Household with this invite code, as typed (case, spaces and dashes don't matter),
+ * and opens it. Refused with `already_in_household` if the person is already one of its
+ * Members. After 5 wrong codes within an hour, refuses with `too_many_attempts` whatever the code.
  */
 export async function joinHousehold(client: Client, inviteCode: string): Promise<Household> {
   const { data, error } = await client.rpc('join_household', { invite_code: inviteCode });
@@ -106,7 +107,10 @@ export async function joinHousehold(client: Client, inviteCode: string): Promise
   return toHousehold(data);
 }
 
-/** The signed-in person's Household and its Members (oldest first), or null if they have none. */
+/**
+ * The signed-in person's open Household and its Members (oldest first), or null if they belong
+ * to none.
+ */
 export async function getMyHousehold(
   client: Client,
 ): Promise<{ household: Household; members: Member[] } | null> {
@@ -145,6 +149,35 @@ export async function getMyHousehold(
   };
 }
 
+/** One of the Households the signed-in person belongs to. `open` is the one they have open. */
+export type MyHousehold = { id: string; name: string; open: boolean };
+
+/** Every Household the signed-in person belongs to, A to Z. */
+export async function listMyHouseholds(client: Client): Promise<MyHousehold[]> {
+  const { data, error } = await client.rpc('my_households');
+  if (error) fail(error);
+  return data.map((h) => ({ id: h.id, name: h.name, open: h.open }));
+}
+
+/**
+ * Opens another of the signed-in person's Households: from then on everything they see is that
+ * Household's. Refused with `not_a_member` if they don't belong to it.
+ */
+export async function switchHousehold(client: Client, householdId: string): Promise<void> {
+  const { error } = await client.rpc('switch_household', { household_id: householdId });
+  if (error) fail(error);
+}
+
+/**
+ * Which of the signed-in person's Households a Plant is in, or null if none (or it was deleted).
+ * A Reminder can be for a Plant of a Household they don't have open.
+ */
+export async function householdOfPlant(client: Client, plantId: string): Promise<string | null> {
+  const { data, error } = await client.rpc('household_of_plant', { plant_id: plantId });
+  if (error) fail(error);
+  return data ?? null;
+}
+
 /** The signed-in person's display name, or null if they haven't chosen one yet. */
 export async function getMyDisplayName(client: Client): Promise<string | null> {
   const { data: auth } = await client.auth.getSession();
@@ -167,7 +200,8 @@ export async function setMyDisplayName(client: Client, displayName: string): Pro
 }
 
 /**
- * Takes the signed-in Member out of their Household. If they are its last Member, this is
+ * Takes the signed-in Member out of their open Household; the Household they joined most
+ * recently of those left opens instead. If they are its last Member, this is
  * refused with `household_would_be_deleted` unless `deleteHousehold` confirms that the
  * Household and all its Rooms, Plants, photos and history should be deleted.
  */
