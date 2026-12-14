@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { useSession } from '@/auth/session';
-import { forgetRemembered } from '@/components/remembered';
+import { setRememberedScope } from '@/components/remembered';
 import { getMyDisplayName, getMyHousehold, type Household, type Member } from '@/data/households';
 import { supabase } from '@/lib/supabase';
 import { offlineAgenda } from '@/offline-agenda/app';
@@ -77,13 +77,9 @@ export function MyHouseholdProvider({ children }: { children: ReactNode }) {
     refresh();
   }, [refresh]);
 
-  // What screens remember belongs to one person's Household.
-  const rememberedFor = useRef<string | null>(null);
-  const whose = `${state.personId}/${state.household?.id ?? ''}`;
-  if (rememberedFor.current !== whose) {
-    if (rememberedFor.current !== null) forgetRemembered();
-    rememberedFor.current = whose;
-  }
+  // What screens remember belongs to the signed-in person's Household. Set while rendering, so
+  // no screen below renders with the previous one's data.
+  setRememberedScope(`${personId ?? ''}/${state.personId === personId ? (state.household?.id ?? '') : ''}`);
 
   const { personId: loadedFor, ...loaded } = state;
   const isLoading = loaded.isLoading || loadedFor !== personId;
