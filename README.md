@@ -142,7 +142,7 @@ pnpm exec supabase functions deploy refresh-species --use-api
 curl -X POST https://<project-ref>.supabase.co/functions/v1/refresh-species -H "Authorization: Bearer <service-role-key>"
 ```
 
-Re-run it now and then (monthly is plenty) to pick up changes to Pl@ntNet's list. To schedule it, use pg_cron and pg_net as for the other scheduled functions, with the key kept in Vault.
+A pg_cron job (`refresh-species`) runs it for you: every hour it checks whether the list is empty or older than 30 days, and only then calls the function, with the same Vault secrets as `send-reminders` (see "Reminders"). So the hosted project loads its list within an hour of those secrets being set, and refreshes it monthly. To load it straight away, run the function by hand as above.
 
 It answers `200 {species}` with the list's size, `403` without the service key, `502 {error: 'plantnet_failed', status}` when Pl@ntNet refuses or fails, and `503 {error: 'not_configured'}` without `PLANTNET_API_KEY`.
 
