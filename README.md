@@ -29,7 +29,7 @@ pnpm install
 | Build the website into `dist/` | `pnpm build:web` |
 | Guided setup of hosted Supabase, Expo, Firebase and the APK | `pnpm install:android` |
 | Guided setup of the website on Netlify | `pnpm setup:web` |
-| Deploy migrations, auth settings and Edge Functions to the linked project | `pnpm deploy:supabase` |
+| Deploy migrations, auth settings and Edge Functions to the linked project (CI does all but auth settings on `main`) | `pnpm deploy:supabase` |
 | Build the Android install file (APK, hosted Supabase) | `pnpm build:android` |
 | Build the development build (APK, loads JS from Metro) | `pnpm build:android:dev` |
 
@@ -173,6 +173,14 @@ pnpm exec supabase functions deploy care-suggestion --use-api
 ```
 
 `PERENUAL_API_URL` and `WIKIPEDIA_API_URL` point the function at other addresses, such as fakes. It answers `200 {suggestion}` (null when none is available), `400 {error: 'species_invalid'}`, `401` when not signed in, `502 {error: 'suggestion_failed'}` when a service failed and nothing was found, and `503 {error: 'not_configured'}` without `PERENUAL_API_KEY`.
+
+## Deploying the backend
+
+When `pnpm check:all` passes on `main`, the `deploy-supabase` job in `.github/workflows/check.yml` applies that commit's new migrations to the hosted project (`supabase db push`) and redeploys every Edge Function, before `deploy-web` deploys the website. Like the website, only the run for the tip of `main` deploys, and runs never overlap. Migrations must therefore keep working with the website still live from the previous commit, which is the case when they add rather than remove.
+
+The job reads the repo variable `SUPABASE_PROJECT_REF` and the repo secret `SUPABASE_ACCESS_TOKEN`, a Supabase personal access token (https://supabase.com/dashboard/account/tokens) of an account with access to the project. If either is missing it fails, and the website isn't deployed either. The CLI signs in to the database with a temporary login role through the token, so no database password is stored.
+
+Auth settings and email templates from `supabase/config.toml` aren't pushed by CI, because `supabase config push` asks to confirm each change: run `pnpm deploy:supabase` after changing them. Function secrets are set by hand as before.
 
 ## Website on Netlify
 
