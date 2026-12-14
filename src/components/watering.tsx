@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -130,16 +131,11 @@ export function wateredAgo(watering: Watering): string {
   return t.ago(daysBetween(dayHere(watering.wateredAt), today()));
 }
 
-/** "Watered by Ana, 2 days ago". */
-export function describeWatering(members: Member[], watering: Watering): string {
-  return t.wateredBy(wateredByName(members, watering.memberId), wateredAgo(watering));
-}
-
 /**
- * The round Watered button on an Agenda row: an outlined drop, solid once the Plant has been
- * watered today, when tapping it again means Not watered.
+ * The Watered button: a droplet pill saying "Water" while the Plant is due, and "Done" once
+ * it was watered today, when tapping it again undoes that Watering.
  */
-export function RoundWaterButton({
+export function WaterButton({
   plantName,
   watered,
   busy,
@@ -151,6 +147,7 @@ export function RoundWaterButton({
   onPress: () => void;
 }) {
   const colors = useColors();
+  const color = watered ? colors.water : colors.background;
   return (
     <Pressable
       accessibilityRole="button"
@@ -158,24 +155,16 @@ export function RoundWaterButton({
       accessibilityState={{ checked: watered, busy }}
       disabled={busy}
       onPress={onPress}
-      hitSlop={7}
+      hitSlop={6}
       style={({ pressed }) => [
-        styles.round,
-        { borderColor: colors.water, backgroundColor: watered ? colors.water : 'transparent' },
+        styles.pill,
+        { backgroundColor: watered ? colors.waterSoft : colors.water },
         (pressed || busy) && { opacity: 0.6 },
       ]}>
-      {busy ? (
-        <ActivityIndicator size="small" color={watered ? colors.background : colors.water} />
-      ) : (
-        <Drop color={watered ? colors.background : colors.water} />
-      )}
+      {busy ? <ActivityIndicator size="small" color={color} /> : <Ionicons name="water" size={17} color={color} />}
+      <Text style={[styles.pillText, { color }]}>{watered ? t.done : t.water}</Text>
     </Pressable>
   );
-}
-
-/** A water drop: a square with three rounded corners, turned to point up. */
-function Drop({ color }: { color: string }) {
-  return <View style={[styles.drop, { backgroundColor: color }]} />;
 }
 
 /**
@@ -217,24 +206,18 @@ export function UndoToast({
 }
 
 const styles = StyleSheet.create({
-  round: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 2,
+  pill: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    height: 40,
+    minWidth: 92,
+    paddingLeft: 12,
+    paddingRight: 16,
+    borderRadius: 20,
     justifyContent: 'center',
   },
-  drop: {
-    width: 11,
-    height: 11,
-    marginTop: 3,
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 6,
-    borderBottomLeftRadius: 6,
-    borderBottomRightRadius: 6,
-    transform: [{ rotate: '45deg' }],
-  },
+  pillText: { fontSize: 15, fontWeight: '600' },
   toastArea: { position: 'absolute', left: 16, right: 16, bottom: 24, alignItems: 'center' },
   toast: {
     flexDirection: 'row',

@@ -54,7 +54,6 @@ export default function SignInScreen() {
           <Body>{t.emailIntro}</Body>
           <Field
             label={t.emailLabel}
-            placeholder={t.emailPlaceholder}
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -73,7 +72,6 @@ export default function SignInScreen() {
           <Body>{t.codeIntro(sentTo)}</Body>
           <Field
             label={t.codeLabel}
-            placeholder={t.codePlaceholder}
             value={code}
             onChangeText={setCode}
             autoComplete="one-time-code"

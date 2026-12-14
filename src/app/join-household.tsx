@@ -41,7 +41,6 @@ export default function JoinHouseholdScreen() {
       <Body>{t.body}</Body>
       <Field
         label={t.codeLabel}
-        placeholder={t.codePlaceholder}
         value={code}
         onChangeText={(text) => setCode(text.toUpperCase())}
         autoCapitalize="characters"

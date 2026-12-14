@@ -1,11 +1,13 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { showDialog } from '@/components/dialog';
 import { downloadPhoto, shrinkToJpeg } from '@/components/photo-files';
 import { PlantThumb } from '@/components/plants';
-import { Body, Row, TextButton } from '@/components/ui';
+import { accent, Body, Row, TextButton, useColors } from '@/components/ui';
 import { photoUrls, type Photo } from '@/data/plants';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
@@ -106,28 +108,37 @@ async function cameraAllowed(): Promise<boolean> {
 }
 
 /**
- * Lets the Member take a photo or pick one from the gallery for the Plant being added or
- * edited. Shows the new photo if one was picked, else the current one.
+ * Lets the Member take a photo (tapping the camera tile) or pick one from the gallery for the
+ * Plant being added or edited. Shows the new photo if one was picked, else the current one.
+ * `openCamera` opens the camera as soon as the field appears (not on the website, where the
+ * camera needs a tap).
  */
 export function PhotoField({
   name,
   currentPhotoPath,
   picked,
   onPick,
+  openCamera,
 }: {
   name: string;
   currentPhotoPath: string | null;
   picked: PickedPhoto | null;
   onPick: (photo: PickedPhoto | null) => void;
+  openCamera?: boolean;
 }) {
+  const colors = useColors();
   const urls = usePhotoUrls([currentPhotoPath]);
+  const currentUrl = currentPhotoPath ? urls[currentPhotoPath] : null;
+  const shown = picked ? picked.uri : currentUrl;
 
-  // Android may stop the app while the camera is open; pick up the photo it took.
   useEffect(() => {
+    // Android may stop the app while the camera is open; pick up the photo it took.
     ImagePicker.getPendingResultAsync()
       .then((result) => {
         if (result && 'assets' in result && !result.canceled && result.assets[0]) {
           onPick({ uri: result.assets[0].uri });
+        } else if (openCamera && Platform.OS !== 'web') {
+          choose('camera');
         }
       })
       .catch(() => {});
@@ -151,18 +162,30 @@ export function PhotoField({
     <View style={styles.field}>
       <Body muted>{t.label}</Body>
       <Row>
-        {picked ? (
-          <PlantThumb name={name || '+'} size={72} photo={{ uri: picked.uri }} />
-        ) : (
-          <PlantPhoto
-            name={name || '+'}
-            photoPath={currentPhotoPath}
-            url={currentPhotoPath ? urls[currentPhotoPath] : null}
-            size={72}
-          />
-        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.take}
+          onPress={() => choose('camera')}
+          style={({ pressed }) => [
+            styles.tile,
+            shown
+              ? { borderColor: colors.border, borderStyle: 'solid' }
+              : { borderColor: accent, backgroundColor: colors.field },
+            pressed && { opacity: 0.6 },
+          ]}>
+          {shown ? (
+            <Image
+              source={picked ? { uri: picked.uri } : { uri: shown, cacheKey: currentPhotoPath ?? undefined }}
+              accessible
+              accessibilityLabel={name ? t.alt(name) : t.label}
+              contentFit="cover"
+              style={styles.tilePhoto}
+            />
+          ) : (
+            <Ionicons name="camera-outline" size={34} color={accent} />
+          )}
+        </Pressable>
         <View style={styles.actions}>
-          <TextButton title={t.take} onPress={() => choose('camera')} />
           <TextButton title={t.choose} onPress={() => choose('gallery')} />
           {picked ? <TextButton title={t.undo} onPress={() => onPick(null)} /> : null}
         </View>
@@ -174,4 +197,15 @@ export function PhotoField({
 const styles = StyleSheet.create({
   field: { gap: 6 },
   actions: { flex: 1, gap: 4, alignItems: 'flex-start' },
+  tile: {
+    width: 88,
+    height: 88,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  tilePhoto: { width: '100%', height: '100%' },
 });

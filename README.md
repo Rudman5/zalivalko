@@ -120,7 +120,7 @@ Push doesn't work in Expo Go. It needs a development build (`expo-dev-client`, b
 
 ## Species list (Pl@ntNet)
 
-Typing a Plant's Species autocompletes from a copy of Pl@ntNet's species list in the `species` table. The `refresh-species` Edge Function loads it, replacing the previous copy, and keeps the old copy if Pl@ntNet fails part-way. Until it has run, there are no suggestions. Pl@ntNet takes its API key in the query string, so the key lives only in the function's `PLANTNET_API_KEY` secret, never in the app. Get a key at https://my.plantnet.org (free tier). The app shows the "Powered by Pl@ntNet" credit wherever the list's data appears, as Pl@ntNet's terms require.
+Typing a Plant's Species autocompletes from a copy of Pl@ntNet's species list in the `species` table. The `refresh-species` Edge Function loads it, replacing the previous copy, and keeps the old copy if Pl@ntNet fails part-way. Until it has run, there are no suggestions. Pl@ntNet takes its API key in the query string, so the key lives only in the function's `PLANTNET_API_KEY` secret, never in the app. Get a key at https://my.plantnet.org (free tier). The app shows the "Powered by Pl@ntNet" credit under the Species suggestions, the Identification candidates and their See more sheet, and the Species check, as Pl@ntNet's terms require.
 
 Locally, put the key in `supabase/functions/.env` (not committed), restart Supabase, then run the function with the local service role key:
 

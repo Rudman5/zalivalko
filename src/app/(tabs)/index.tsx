@@ -15,32 +15,22 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSession } from '@/auth/session';
 import { useLiveData } from '@/components/live';
 import { PlantPhoto, usePhotoUrls } from '@/components/photos';
-import { Chips } from '@/components/plants';
+import { Chips, toAgendaRow, type AgendaRow } from '@/components/plants';
 import { AskForReminders } from '@/components/reminders';
-import { Body, Button, ErrorText, TextButton, useColors } from '@/components/ui';
-import { RoundWaterButton, type StillDuePlant, useWateringActions, WateredAll, wateredByName } from '@/components/watering';
+import { Body, Button, ErrorText, useColors } from '@/components/ui';
+import { type StillDuePlant, useWateringActions, WaterButton, WateredAll, wateredByName } from '@/components/watering';
 import type { Member } from '@/data/households';
 import { listPlants, type Plant } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
 import { useMyHousehold } from '@/households/my-household';
-import { dayHere, formatDay, today as todayHere } from '@/lib/days';
+import { today as todayHere } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { useOpenPlantFromReminder } from '@/notifications/reminders';
 import { WATERED_ALL_PARAM } from '@/notifications/web-worker';
 import { offlineAgenda, type AgendaData } from '@/offline-agenda/app';
 import { strings } from '@/strings';
 import { withPending } from '@/watering-queue/pending';
-import {
-  addDays,
-  agenda,
-  DEFAULT_WINTER,
-  intervalInForce,
-  isInWinter,
-  type AgendaEntry,
-  type AgendaGroup,
-  type AgendaPlant,
-  type Winter,
-} from '@/watering-rules';
+import { agenda, DEFAULT_WINTER, isInWinter, type AgendaEntry, type AgendaGroup, type Winter } from '@/watering-rules';
 import { WithReminders } from '@/web-app/gets-reminders';
 
 const t = strings.agenda;
@@ -51,24 +41,6 @@ const RETRY_OFFLINE_MS = 15_000;
 // Wide enough for the three Agenda columns (tablets, and phones in landscape).
 const COLUMNS_FROM_WIDTH = 720;
 const COLUMNS: AgendaGroup[][] = [['overdue', 'today', 'wateredToday'], ['tomorrow', 'thisWeek'], ['later']];
-
-type AgendaRow = AgendaPlant & { plant: Plant; roomName: string };
-
-function toAgendaRow(plant: Plant, rooms: Map<string, string>, today: string, winter: Winter): AgendaRow {
-  // Every Plant gets a Watering when it's added; one without is treated as due today.
-  const lastWateredOn = plant.lastWatering
-    ? dayHere(plant.lastWatering.wateredAt)
-    : addDays(today, -intervalInForce(today, plant.intervals, winter));
-  const previousWateredOn = plant.previousWatering ? dayHere(plant.previousWatering.wateredAt) : null;
-  return {
-    name: plant.name,
-    lastWateredOn,
-    previousWateredOn,
-    intervals: plant.intervals,
-    plant,
-    roomName: rooms.get(plant.roomId) ?? '',
-  };
-}
 
 /** The main screen: the Household's Plants grouped by when they're due. */
 export default function AgendaScreen() {
@@ -207,25 +179,18 @@ export default function AgendaScreen() {
   const winterInForce = isInWinter(today, winter);
 
   return (
-    <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.fill, { backgroundColor: colors.background }]}>
       <ScrollView
         contentContainerStyle={styles.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullToRefresh} />}>
         <View style={styles.page}>
           <View style={styles.top}>
-            <View style={styles.titleBlock}>
-              <Text style={[styles.date, { color: colors.muted }]}>{formatDay(today)}</Text>
-              <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
-                {household?.name ?? lastKnown?.householdName ?? strings.appName}
-              </Text>
-            </View>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+              {household?.name ?? lastKnown?.householdName ?? strings.appName}
+            </Text>
             <Text style={[styles.intervalsInForce, { backgroundColor: colors.chip, color: colors.muted }]}>
               {winterInForce ? t.winterIntervals : t.summerIntervals}
             </Text>
-          </View>
-          <View style={styles.actions}>
-            <TextButton title={strings.household.rooms} onPress={() => router.push('/rooms')} />
-            <TextButton title={strings.household.settings} onPress={() => router.push('/settings')} />
           </View>
 
           {loadFailed && data !== null ? <Body muted>{t.lastKnown}</Body> : null}
@@ -243,9 +208,11 @@ export default function AgendaScreen() {
           ) : (
             <>
               <WateredAll plants={digestStillDue} onWatered={() => router.setParams({ [WATERED_ALL_PARAM]: undefined })} />
-              <Button title={t.addPlant} onPress={() => router.push('/plants/new')} />
               {data.plants.length === 0 ? (
-                <Body muted>{t.noPlants}</Body>
+                <View style={styles.message}>
+                  <Body muted>{t.noPlants}</Body>
+                  <Button title={t.addPlant} onPress={() => router.push('/plants/new')} />
+                </View>
               ) : (
                 <>
                   <WithReminders>
@@ -342,7 +309,6 @@ function AgendaRowView({
   const tag = detail === null ? roomName : `${roomName} · ${detail}`;
   return (
     <View style={[styles.row, { borderColor: colors.border }]}>
-      <RoundWaterButton plantName={plant.name} watered={watered} busy={busy} onPress={onWaterPress} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${plant.name}, ${tag}`}
@@ -358,6 +324,7 @@ function AgendaRowView({
           </Text>
         </View>
       </Pressable>
+      <WaterButton plantName={plant.name} watered={watered} busy={busy} onPress={onWaterPress} />
     </View>
   );
 }
@@ -367,11 +334,8 @@ const styles = StyleSheet.create({
   scroll: { padding: 18, paddingBottom: 32 },
   page: { width: '100%', maxWidth: 1100, alignSelf: 'center', gap: 18 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' },
-  titleBlock: { flexShrink: 1 },
-  date: { fontSize: 13 },
-  title: { fontSize: 26, fontWeight: '700' },
+  title: { flexShrink: 1, fontSize: 26, fontWeight: '700' },
   intervalsInForce: { fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99, overflow: 'hidden' },
-  actions: { flexDirection: 'row', gap: 16 },
   message: { gap: 12, maxWidth: 520 },
   columns: { flexDirection: 'row', gap: 22, alignItems: 'flex-start' },
   column: { flex: 1, minWidth: 0, gap: 22 },

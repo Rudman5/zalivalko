@@ -1,9 +1,9 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { showDialog } from '@/components/dialog';
-import { Body, Button, Card, ErrorText, Field, Row, Screen, TextButton, Title } from '@/components/ui';
+import { Body, Button, Card, ErrorText, Field, Row, Screen, TextButton, TopBar } from '@/components/ui';
 import { createRoom, deleteRoom, listRooms, renameRoom, RoomError, type Room } from '@/data/rooms';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
@@ -100,8 +100,7 @@ export default function RoomsScreen() {
   }
 
   return (
-    <Screen>
-      <Title>{t.title}</Title>
+    <Screen top={<TopBar heading={t.title} />}>
       <Body muted>{t.body}</Body>
 
       {loadFailed && rooms === null ? (
@@ -160,7 +159,6 @@ export default function RoomsScreen() {
 
       <Field
         label={t.newRoomLabel} // glossary-ok: the field's label, not a Plant's Name
-        placeholder={t.newRoomPlaceholder}
         value={newName}
         onChangeText={setNewName}
         autoCapitalize="sentences"
@@ -169,7 +167,6 @@ export default function RoomsScreen() {
         onSubmitEditing={add}
       />
       <Button title={t.add} busy={adding} onPress={add} />
-      <Button title={t.back} variant="secondary" onPress={() => router.back()} />
     </Screen>
   );
 }

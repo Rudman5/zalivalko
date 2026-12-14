@@ -1,8 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
 
-import { Body, Button, Card, ErrorText, Heading, Row, TextButton } from '@/components/ui';
+import { Body, Button, ErrorText, IconButton } from '@/components/ui';
 import { areMyRemindersPaused, listMyMutedPlantIds, setPlantMuted, setRemindersPaused } from '@/data/mutes';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
@@ -10,14 +9,20 @@ import { strings } from '@/strings';
 const tp = strings.plant;
 const ts = strings.settings;
 
-/** On the Plant page: whether this Member has Muted the Plant, with Mute / Unmute. */
-export function MutePlant({ plantId, plantName }: { plantId: string; plantName: string }) {
+export type PlantMute = { muted: boolean | null; busy: boolean; failed: boolean; change: (next: boolean) => void };
+
+/**
+ * Whether this Member has Muted a Plant, with a way to change it. Null `plantId` (a device
+ * without Reminders) loads nothing.
+ */
+export function usePlantMute(plantId: string | null): PlantMute {
   const [muted, setMuted] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
+      if (!plantId) return;
       listMyMutedPlantIds(supabase)
         .then((ids) => setMuted(ids.includes(plantId)))
         .catch(() => {});
@@ -25,6 +30,7 @@ export function MutePlant({ plantId, plantName }: { plantId: string; plantName: 
   );
 
   async function change(next: boolean) {
+    if (!plantId) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -37,37 +43,20 @@ export function MutePlant({ plantId, plantName }: { plantId: string; plantName: 
     }
   }
 
-  if (muted === null) return null;
+  return { muted, busy, failed, change };
+}
+
+/** On the Plant page, beside Water: a bell, crossed out while the Plant is Muted for this Member. */
+export function MuteButton({ mute, plantName }: { mute: PlantMute; plantName: string }) {
+  if (mute.muted === null) return null;
   return (
-    <>
-      {muted ? (
-        <Card>
-          <Row>
-            <View style={{ flex: 1, minWidth: 160 }}>
-              <Heading>{tp.muted}</Heading>
-              <Body muted>{tp.mutedHelp}</Body>
-            </View>
-            <TextButton
-              title={busy ? '…' : tp.unmute}
-              accessibilityLabel={tp.unmuteLabel(plantName)}
-              onPress={busy ? () => {} : () => change(false)}
-            />
-          </Row>
-        </Card>
-      ) : (
-        <Row>
-          <View style={{ flex: 1, minWidth: 160 }}>
-            <Body muted>{tp.muteHelp}</Body>
-          </View>
-          <TextButton
-            title={busy ? '…' : tp.mute}
-            accessibilityLabel={tp.muteLabel(plantName)}
-            onPress={busy ? () => {} : () => change(true)}
-          />
-        </Row>
-      )}
-      {failed ? <ErrorText>{tp.muteFailed}</ErrorText> : null}
-    </>
+    <IconButton
+      icon={mute.muted ? 'notifications-off-outline' : 'notifications-outline'}
+      label={mute.muted ? tp.unmuteLabel(plantName) : tp.muteLabel(plantName)}
+      selected={mute.muted}
+      busy={mute.busy}
+      onPress={() => mute.change(!mute.muted)}
+    />
   );
 }
 

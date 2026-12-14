@@ -106,7 +106,6 @@ export function SpeciesField({
     <View style={styles.field}>
       <Field
         label={t.label}
-        placeholder={t.placeholder}
         value={query}
         onChangeText={onChangeQuery}
         autoCapitalize="none"

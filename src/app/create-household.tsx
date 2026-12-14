@@ -40,7 +40,6 @@ export default function CreateHouseholdScreen() {
       <Body>{t.body}</Body>
       <Field
         label={t.nameLabel}
-        placeholder={t.namePlaceholder}
         value={name}
         onChangeText={setName}
         autoCapitalize="sentences"

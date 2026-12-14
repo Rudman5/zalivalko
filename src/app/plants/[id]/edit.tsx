@@ -5,7 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { IdentificationPanel, SpeciesCheckPanel } from '@/components/identification';
 import { downloadPlantPhoto, PhotoField, readPhoto, type PickedPhoto } from '@/components/photos';
 import { PlantForm } from '@/components/plants';
-import { Body, Button, ErrorText, Screen, TextButton, Title, useColors } from '@/components/ui';
+import { Body, Button, ErrorText, Screen, TextButton, TopBar, useColors } from '@/components/ui';
 import { getPlant, PlantError, setPlantPhoto, updatePlant, type Plant, type Species } from '@/data/plants';
 import { listRooms, type Room } from '@/data/rooms';
 import { supabase } from '@/lib/supabase';
@@ -65,13 +65,11 @@ export default function EditPlantScreen() {
   }, [identify, canIdentifySaved, savedPhotoPath]);
 
   return (
-    <Screen>
-      <Title>{loaded ? t.editTitle(loaded.plant.name) : ''}</Title>
+    <Screen top={<TopBar heading={loaded ? t.editTitle(loaded.plant.name) : undefined} />}>
       {failure ? (
         <>
           <ErrorText>{failure}</ErrorText>
           <Button title={strings.plant.retry} variant="secondary" onPress={load} />
-          <Button title={strings.plant.back} variant="secondary" onPress={() => router.back()} />
         </>
       ) : loaded === null ? null : (
         <>

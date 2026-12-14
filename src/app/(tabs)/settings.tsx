@@ -63,7 +63,7 @@ export default function SettingsScreen() {
   // Opened without a signal (the Agenda shows the last known one): the usual offline error.
   if (!household && failed) {
     return (
-      <Screen>
+      <Screen tab>
         <ErrorText>{strings.householdErrors.loadFailed}</ErrorText>
         <Button title={strings.householdErrors.retry} onPress={refresh} />
       </Screen>
@@ -71,7 +71,7 @@ export default function SettingsScreen() {
   }
   if (!household) return null;
   return (
-    <Screen>
+    <Screen tab>
       <Title>{t.title}</Title>
 
       <Heading>{t.yourName}</Heading>
@@ -118,7 +118,6 @@ export default function SettingsScreen() {
 
       <Button title={t.leave} variant="secondary" onPress={() => router.push('/leave-household')} />
       <Button title={t.signOut} variant="secondary" busy={signingOut} onPress={signOut} />
-      <Button title={t.back} variant="secondary" onPress={() => router.back()} />
     </Screen>
   );
 }

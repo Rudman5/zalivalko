@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
+import type { ComponentProps, ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -14,6 +16,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { strings } from '@/strings';
+
 // Content never stretches wider than this, so screens read well on tablets too.
 const MAX_CONTENT_WIDTH = 520;
 
@@ -28,6 +32,7 @@ const palette = {
     late: '#B3261E',
     due: '#B86A00',
     water: '#1F6FB8',
+    waterSoft: '#DCEAF7',
     waterOnDark: '#9CC8F0',
   },
   dark: {
@@ -40,6 +45,7 @@ const palette = {
     late: '#F2877E',
     due: '#F0B056',
     water: '#6FB1EA',
+    waterSoft: '#1D3448',
     waterOnDark: '#1F6FB8',
   },
 };
@@ -50,19 +56,85 @@ export function useColors() {
   return palette[useColorScheme() === 'dark' ? 'dark' : 'light'];
 }
 
-/** A centred, scrollable column that is full width on phones and capped on tablets. */
-export function Screen({ children }: { children: ReactNode }) {
+/**
+ * A centred, scrollable column that is full width on phones and capped on tablets. `top` (a
+ * TopBar) stays above the scrolling content, which then starts at the top. In a tab, the tab
+ * bar keeps clear of the bottom edge.
+ */
+export function Screen({ children, top, tab }: { children: ReactNode; top?: ReactNode; tab?: boolean }) {
   const colors = useColors();
   return (
-    <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      edges={tab ? ['top', 'left', 'right'] : undefined}
+      style={[styles.fill, { backgroundColor: colors.background }]}>
+      {top ? <View style={styles.top}>{top}</View> : null}
       <KeyboardAvoidingView
         style={styles.fill}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={[styles.scroll, top ? styles.scrollUnderTop : null]}
+          keyboardShouldPersistTaps="handled">
           <View style={styles.column}>{children}</View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/** Back to the previous screen, or to the Agenda when there is none (e.g. a reloaded page). */
+export function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/');
+}
+
+/** A back arrow on the left, an optional heading in the middle and an action on the right. */
+export function TopBar({ heading, right }: { heading?: string; right?: ReactNode }) {
+  const colors = useColors();
+  return (
+    <View style={styles.topBar}>
+      <IconButton icon="arrow-back" label={strings.topBar.back} onPress={goBack} />
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        style={[styles.topBarHeading, { color: colors.text }]}>
+        {heading ?? ''}
+      </Text>
+      <View style={styles.topBarRight}>{right}</View>
+    </View>
+  );
+}
+
+/** A round button showing only an icon, with `label` read out. */
+export function IconButton({
+  icon,
+  label,
+  onPress,
+  busy,
+  selected,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  onPress: () => void;
+  busy?: boolean;
+  /** Shown filled, e.g. a Mute that is on. */
+  selected?: boolean;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, selected }}
+      disabled={busy}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.iconButton,
+        { backgroundColor: selected ? colors.chip : colors.field, borderColor: colors.border },
+        (pressed || busy) && { opacity: 0.6 },
+      ]}>
+      <Ionicons name={icon} size={20} color={colors.text} />
+    </Pressable>
   );
 }
 
@@ -108,7 +180,6 @@ export function Field({ label, ...input }: TextInputProps & { label: string }) {
     <View style={styles.field}>
       <Text style={[styles.label, { color: colors.muted }]}>{label}</Text>
       <TextInput
-        placeholderTextColor={colors.muted}
         {...input}
         style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.field }]}
       />
@@ -183,6 +254,12 @@ const styles = StyleSheet.create({
   textButtonText: { fontSize: 16, fontWeight: '600' },
   fill: { flex: 1 },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  scrollUnderTop: { justifyContent: 'flex-start', paddingTop: 8 },
+  top: { width: '100%', maxWidth: MAX_CONTENT_WIDTH + 48, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 8 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  topBarHeading: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
+  topBarRight: { minWidth: 40, alignItems: 'flex-end' },
+  iconButton: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', gap: 16 },
   title: { fontSize: 28, fontWeight: '700' },
   heading: { fontSize: 14, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 8 },

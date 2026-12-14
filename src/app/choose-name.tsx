@@ -37,7 +37,6 @@ export default function ChooseNameScreen() {
       <Body>{t.body}</Body>
       <Field
         label={t.nameLabel}
-        placeholder={t.namePlaceholder}
         value={name}
         onChangeText={setName}
         autoCapitalize="words"

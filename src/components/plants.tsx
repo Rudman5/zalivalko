@@ -4,12 +4,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CareSuggestionPanel, useCareSuggestion, WikipediaCredit } from '@/components/care-suggestion';
 import { SpeciesField } from '@/components/species';
-import { Body, Button, ErrorText, Field, Row, TextButton, useColors } from '@/components/ui';
-import { PlantError, type PlantDetails, type Species } from '@/data/plants';
+import { accent, Body, Button, ErrorText, Field, Row, TextButton, useColors } from '@/components/ui';
+import { PlantError, type Plant, type PlantDetails, type Species } from '@/data/plants';
 import type { Room } from '@/data/rooms';
-import { formatDay, today } from '@/lib/days';
+import { dayHere, formatDay, today } from '@/lib/days';
 import { strings } from '@/strings';
-import { addDays, type DueStatus } from '@/watering-rules';
+import { addDays, intervalInForce, type AgendaPlant, type DueStatus, type Winter } from '@/watering-rules';
 
 const leaf = '#2F7A4F';
 
@@ -93,6 +93,36 @@ export function Chips<T extends string>({
         );
       })}
     </ScrollView>
+  );
+}
+
+/** A Plant as the Watering rules' Agenda needs it, with its Room's name. */
+export type AgendaRow = AgendaPlant & { plant: Plant; roomName: string };
+
+export function toAgendaRow(plant: Plant, rooms: Map<string, string>, today: string, winter: Winter): AgendaRow {
+  // Every Plant gets a Watering when it's added; one without is treated as due today.
+  const lastWateredOn = plant.lastWatering
+    ? dayHere(plant.lastWatering.wateredAt)
+    : addDays(today, -intervalInForce(today, plant.intervals, winter));
+  const previousWateredOn = plant.previousWatering ? dayHere(plant.previousWatering.wateredAt) : null;
+  return {
+    name: plant.name,
+    lastWateredOn,
+    previousWateredOn,
+    intervals: plant.intervals,
+    plant,
+    roomName: rooms.get(plant.roomId) ?? '',
+  };
+}
+
+/** The due status as a small coloured pill: red when overdue, amber when due today. */
+export function DueBadge({ status }: { status: DueStatus }) {
+  const colors = useColors();
+  const color = status.kind === 'overdue' ? colors.late : status.kind === 'today' ? colors.due : colors.muted;
+  return (
+    <View style={[styles.badge, { backgroundColor: colors.chip }]}>
+      <Text style={[styles.badgeText, { color }]}>{describeDueStatus(status)}</Text>
+    </View>
   );
 }
 
@@ -231,14 +261,10 @@ export function PlantForm({
           onSelect={setRoomId}
         />
       </View>
-      <Field
-        label={f.nameLabel}
-        placeholder={f.namePlaceholder}
-        value={name}
-        onChangeText={setName}
-        autoCapitalize="sentences"
-        maxLength={60}
-      />
+      <View style={styles.field}>
+        <Field label={f.nameLabel} value={name} onChangeText={setName} autoCapitalize="sentences" maxLength={60} />
+        <NameSuggestions species={species} name={name} onUse={setName} />
+      </View>
       <SpeciesField
         species={species}
         onChangeSpecies={setSpecies}
@@ -248,7 +274,6 @@ export function PlantForm({
       <CareSuggestionPanel {...care.panel} />
       <Field
         label={f.descriptionLabel}
-        placeholder={f.descriptionPlaceholder}
         value={description}
         onChangeText={setDescription}
         multiline
@@ -285,6 +310,31 @@ export function PlantForm({
       <Button title={saveTitle} busy={saving} onPress={save} />
       <Button title={f.cancel} variant="secondary" onPress={onCancel} />
     </>
+  );
+}
+
+/** The chosen Species' common and scientific names, to tap to use as the Plant's Name. */
+function NameSuggestions({ species, name, onUse }: { species: Species | null; name: string; onUse: (name: string) => void }) {
+  const colors = useColors();
+  const names = [species?.commonName, species?.scientificName].filter(
+    (n): n is string => !!n && n.length <= 60 && n !== name.trim(),
+  );
+  if (names.length === 0) return null;
+  return (
+    <View style={styles.suggestions}>
+      {names.map((suggested) => (
+        <Pressable
+          key={suggested}
+          accessibilityRole="button"
+          accessibilityLabel={f.useNameLabel(suggested)}
+          onPress={() => onUse(suggested)}
+          style={({ pressed }) => [styles.suggestion, { backgroundColor: colors.chip }, pressed && { opacity: 0.6 }]}>
+          <Text style={[styles.suggestionText, { color: accent }]} numberOfLines={1}>
+            {f.useName(suggested)}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -396,4 +446,9 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   half: { flex: 1, minWidth: 140 },
   lastWatered: { flex: 1, alignItems: 'center' },
+  badge: { alignSelf: 'flex-start', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
+  badgeText: { fontSize: 13, fontWeight: '600' },
+  suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  suggestion: { borderRadius: 99, paddingHorizontal: 12, paddingVertical: 7, maxWidth: '100%' },
+  suggestionText: { fontSize: 14, fontWeight: '600' },
 });

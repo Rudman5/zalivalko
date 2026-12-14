@@ -6,12 +6,12 @@ import { StyleSheet, View } from 'react-native';
 import { WikipediaCredit } from '@/components/care-suggestion';
 import { showDialog } from '@/components/dialog';
 import { useLiveData } from '@/components/live';
-import { MutePlant } from '@/components/mutes';
+import { MuteButton, usePlantMute } from '@/components/mutes';
 import { usePhotoUrls } from '@/components/photos';
-import { describeDueStatus, PlantThumb } from '@/components/plants';
-import { PlantNetCredit, SpeciesName } from '@/components/species';
-import { Body, Button, Card, ErrorText, Heading, Row, Screen, TextButton, Title } from '@/components/ui';
-import { describeWatering, useWateringActions, wateredAgo, wateredByName } from '@/components/watering';
+import { DueBadge } from '@/components/plants';
+import { SpeciesName } from '@/components/species';
+import { Body, Button, Card, ErrorText, Heading, IconButton, Row, Screen, TextButton, Title, TopBar } from '@/components/ui';
+import { useWateringActions, WaterButton, wateredAgo, wateredByName } from '@/components/watering';
 import { deletePlant, getPlant, PlantError, type Plant } from '@/data/plants';
 import { listRooms } from '@/data/rooms';
 import { listWaterings, type Watering } from '@/data/waterings';
@@ -20,12 +20,12 @@ import { dayHere, formatDay, today } from '@/lib/days';
 import { supabase } from '@/lib/supabase';
 import { strings } from '@/strings';
 import { withPending, withPendingHistory } from '@/watering-queue/pending';
-import { DEFAULT_WINTER, dueDate, dueStatus } from '@/watering-rules';
-import { WithReminders } from '@/web-app/gets-reminders';
+import { DEFAULT_WINTER, dueDate, dueStatus, intervalInForce, isInWinter } from '@/watering-rules';
+import { getsReminders } from '@/web-app/gets-reminders';
 
 const t = strings.plant;
 
-/** One Plant: its details, when it's due and its recent Waterings, with Watered, edit and delete. */
+/** One Plant: its details, when it's due and its recent Waterings, with Water, Mute, edit and delete. */
 export default function PlantScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { household, members, refresh: refreshHousehold } = useMyHousehold();
@@ -34,6 +34,7 @@ export default function PlantScreen() {
   );
   const [failure, setFailure] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const mute = usePlantMute(getsReminders ? id : null);
   const photoPath = loaded?.plant.photoPath ?? null;
   const photoUrl = usePhotoUrls([photoPath])[photoPath ?? ''] ?? null;
 
@@ -105,14 +106,13 @@ export default function PlantScreen() {
 
   if (failure) {
     return (
-      <Screen>
+      <Screen top={<TopBar />}>
         <ErrorText>{failure}</ErrorText>
         {failure === t.loadFailed ? <Button title={t.retry} variant="secondary" onPress={load} /> : null}
-        <Button title={t.back} variant="secondary" onPress={() => router.back()} />
       </Screen>
     );
   }
-  if (!loaded) return <Screen>{null}</Screen>;
+  if (!loaded) return <Screen top={<TopBar />}>{null}</Screen>;
 
   const { roomName } = loaded;
   const [plant] = withPending([loaded.plant], pending);
@@ -124,17 +124,24 @@ export default function PlantScreen() {
   const wateredToday = undoable && dayHere(lastWatering.wateredAt) === today();
   const busy = busyPlantId === plant.id;
   const lastWateredOn = plant.lastWatering ? dayHere(plant.lastWatering.wateredAt) : null;
-  const due = lastWateredOn
-    ? dueDate(
-        lastWateredOn,
-        plant.intervals,
-        household?.winter ?? DEFAULT_WINTER,
-      )
-    : null;
+  const winter = household?.winter ?? DEFAULT_WINTER;
+  const due = lastWateredOn ? dueDate(lastWateredOn, plant.intervals, winter) : null;
+  const day = today();
 
   return (
     <View style={styles.fill}>
-      <Screen>
+      <Screen
+        top={
+          <TopBar
+            right={
+              <IconButton
+                icon="create-outline"
+                label={t.edit}
+                onPress={() => router.push({ pathname: '/plants/[id]/edit', params: { id: plant.id } })}
+              />
+            }
+          />
+        }>
         {photoPath && photoUrl ? (
           <Image
             source={{ uri: photoUrl, cacheKey: photoPath }}
@@ -145,13 +152,24 @@ export default function PlantScreen() {
             style={styles.photo}
           />
         ) : null}
-        <View style={styles.hero}>
-          {photoPath && photoUrl ? null : <PlantThumb name={plant.name} size={88} />}
-          <View style={styles.heroText}>
+        {/* A Name too long to share its line puts the buttons on the next one. */}
+        <View style={styles.nameRow}>
+          <View style={styles.name}>
             <Title>{plant.name}</Title>
-            {due ? <Body muted>{describeDueStatus(dueStatus(due, today()))}</Body> : null}
+          </View>
+          <View style={styles.buttons}>
+            <MuteButton mute={mute} plantName={plant.name} />
+            <WaterButton
+              plantName={plant.name}
+              watered={wateredToday}
+              busy={busy}
+              onPress={() => (wateredToday ? undo(plant.id, lastWatering.id) : water(plant))}
+            />
           </View>
         </View>
+        {due ? <DueBadge status={dueStatus(due, day)} /> : null}
+        {mute.muted ? <Body muted>{t.mutedHelp}</Body> : null}
+        {mute.failed ? <ErrorText>{t.muteFailed}</ErrorText> : null}
         {plant.description ? (
           <View style={styles.description}>
             <Body>{plant.description}</Body>
@@ -163,40 +181,13 @@ export default function PlantScreen() {
             <>
               <Heading>{t.species}</Heading>
               <SpeciesName species={plant.species} />
-              <PlantNetCredit />
             </>
           ) : null}
           <Heading>{t.room}</Heading>
           <Body>{roomName}</Body>
-          {due ? (
-            <>
-              <Heading>{t.dueDate}</Heading>
-              <Body>{formatDay(due)}</Body>
-            </>
-          ) : null}
-          {lastWatering && lastWateredOn ? (
-            <>
-              <Heading>{t.lastWatered}</Heading>
-              <Body>{describeWatering(members, lastWatering)}</Body>
-              <Body muted>{formatDay(lastWateredOn)}</Body>
-            </>
-          ) : null}
           <Heading>{t.interval}</Heading>
-          <Body>{t.intervals(plant.intervals.summer, plant.intervals.winter)}</Body>
+          <Body>{t.intervalNow(intervalInForce(day, plant.intervals, winter), isInWinter(day, winter))}</Body>
         </Card>
-        {wateredToday ? (
-          <Button
-            title={strings.watering.notWatered}
-            variant="secondary"
-            busy={busy}
-            onPress={() => undo(plant.id, lastWatering.id)}
-          />
-        ) : (
-          <Button title={strings.watering.watered} busy={busy} onPress={() => water(plant)} />
-        )}
-        <WithReminders>
-          <MutePlant plantId={plant.id} plantName={plant.name} />
-        </WithReminders>
         {history.length > 0 ? (
           <Card>
             <Heading>{t.history}</Heading>
@@ -231,12 +222,7 @@ export default function PlantScreen() {
             onPress={() => router.push({ pathname: '/plants/[id]/edit', params: { id: plant.id, identify: '1' } })}
           />
         ) : null}
-        <Button
-          title={t.edit}
-          onPress={() => router.push({ pathname: '/plants/[id]/edit', params: { id: plant.id } })}
-        />
         <Button title={t.delete} variant="danger" busy={deleting} onPress={() => confirmDelete(plant)} />
-        <Button title={t.back} variant="secondary" onPress={() => router.back()} />
       </Screen>
       {toast}
     </View>
@@ -247,7 +233,8 @@ const styles = StyleSheet.create({
   photo: { width: '100%', maxWidth: 420, aspectRatio: 1, alignSelf: 'center', borderRadius: 16 },
   fill: { flex: 1 },
   historyText: { flex: 1, minWidth: 0 },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  heroText: { flex: 1, gap: 4 },
+  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 8 },
+  name: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+  buttons: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
   description: { gap: 4 },
 });
