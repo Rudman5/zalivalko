@@ -150,7 +150,7 @@ export const strings = {
     roomRequired: 'Choose a Room.',
     nameRequired: 'Enter a name of up to 60 characters.',
     descriptionTooLong: 'Keep the description under 2000 characters.',
-    intervalInvalid: 'Enter a whole number of days from 1 to 365.',
+    intervalInvalid: 'Enter both Watering intervals, in whole days from 1 to 365.',
     lastWateredInFuture: "The last Watering can't be in the future.",
     roomGone: 'That Room no longer exists. Choose another.',
     speciesInvalid: 'Keep the Species to 100 characters.',

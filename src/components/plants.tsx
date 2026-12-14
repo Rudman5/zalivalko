@@ -164,10 +164,6 @@ function parseDays(text: string): number | null {
   return days >= 1 && days <= 365 ? days : null;
 }
 
-// The Watering intervals a new Plant starts with.
-const DEFAULT_SUMMER = '7';
-const DEFAULT_WINTER = '14';
-
 // How far back "Last watered?" can go.
 const MAX_DAYS_AGO = 365;
 
@@ -202,19 +198,20 @@ export function PlantForm({
   const setSpecies = onChangeSpecies ?? setOwnSpecies;
   const [speciesQuery, setSpeciesQuery] = useState('');
   const [description, setDescription] = useState(initial.description ?? '');
-  const [summer, setSummer] = useState(initial.intervals?.summer.toString() ?? DEFAULT_SUMMER);
-  const [winter, setWinter] = useState(initial.intervals?.winter.toString() ?? DEFAULT_WINTER);
+  // A new Plant's Watering intervals start empty: set by the Member, or by a Care suggestion.
+  const [summer, setSummer] = useState(initial.intervals?.summer.toString() ?? '');
+  const [winter, setWinter] = useState(initial.intervals?.winter.toString() ?? '');
   const [lastWateredOn, setLastWateredOn] = useState(today);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameMissing, setNameMissing] = useState(false);
+  const [intervalsInvalid, setIntervalsInvalid] = useState({ summer: false, winter: false });
   // Bumped when a suggested Name is used, to flash the Name field.
   const [nameFlash, setNameFlash] = useState(0);
   const care = useCareSuggestionFields({
     species,
     initialSpecies: initial.species ?? null,
     initialDescription: { text: initial.description ?? '', sourceUrl: initial.descriptionSourceUrl ?? null },
-    adding: initial.intervals === undefined,
     fields: { description, summer, winter },
     setFields: ({ description: d, summer: s, winter: w }) => {
       if (d !== undefined) setDescription(d);
@@ -237,7 +234,10 @@ export function PlantForm({
     // Typed but not in Pl@ntNet's list: kept as typed.
     const typed = speciesQuery.trim();
     const savedSpecies = species ?? (typed ? { scientificName: typed, commonName: null } : null);
-    if (summerDays === null || winterDays === null) return setError(f.intervalInvalid);
+    if (summerDays === null || winterDays === null) {
+      setIntervalsInvalid({ summer: summerDays === null, winter: winterDays === null });
+      return setError(f.intervalInvalid);
+    }
     setSaving(true);
     setError(null);
     try {
@@ -310,10 +310,30 @@ export function PlantForm({
       {descriptionSource ? <WikipediaCredit url={descriptionSource} /> : null}
       <Row>
         <View style={styles.half}>
-          <Field label={f.summerLabel} value={summer} onChangeText={setSummer} keyboardType="number-pad" maxLength={3} />
+          <Field
+            label={f.summerLabel}
+            value={summer}
+            onChangeText={(text) => {
+              setSummer(text);
+              setIntervalsInvalid((i) => ({ ...i, summer: false }));
+            }}
+            keyboardType="number-pad"
+            maxLength={3}
+            invalid={intervalsInvalid.summer}
+          />
         </View>
         <View style={styles.half}>
-          <Field label={f.winterLabel} value={winter} onChangeText={setWinter} keyboardType="number-pad" maxLength={3} />
+          <Field
+            label={f.winterLabel}
+            value={winter}
+            onChangeText={(text) => {
+              setWinter(text);
+              setIntervalsInvalid((i) => ({ ...i, winter: false }));
+            }}
+            keyboardType="number-pad"
+            maxLength={3}
+            invalid={intervalsInvalid.winter}
+          />
         </View>
       </Row>
       {askLastWatered ? (
@@ -370,7 +390,7 @@ type CareFields = { description: string; summer: string; winter: string };
 
 /**
  * Offers the Care suggestion for a Species the Member picks in the form. Fields still empty
- * (or, for a new Plant, still at their defaults) are filled in from it; anything else changes
+ * (the Watering intervals when both are) are filled in from it; anything else changes
  * only when the Member taps "Use suggestion". Ignoring it puts back what it filled in, unless
  * the Member has edited it since. Editing a Plant doesn't re-offer its saved Species.
  */
@@ -378,7 +398,6 @@ function useCareSuggestionFields({
   species,
   initialSpecies,
   initialDescription,
-  adding,
   fields,
   setFields,
 }: {
@@ -386,7 +405,6 @@ function useCareSuggestionFields({
   initialSpecies: Species | null;
   /** The saved description, and the page it comes from, if any. */
   initialDescription: { text: string; sourceUrl: string | null };
-  adding: boolean;
   fields: CareFields;
   setFields: (fields: Partial<CareFields>) => void;
 }) {
@@ -423,8 +441,8 @@ function useCareSuggestionFields({
       fill.description = suggested.description;
       record.description = { before: filled.description?.before ?? current.description, value: suggested.description };
     }
-    const intervalsAtDefault = adding && current.summer === DEFAULT_SUMMER && current.winter === DEFAULT_WINTER;
-    if (suggested.summer && suggested.winter && (intervalsAtDefault || (untouched('summer') && untouched('winter')))) {
+    const intervalsEmpty = current.summer.trim() === '' && current.winter.trim() === '';
+    if (suggested.summer && suggested.winter && (intervalsEmpty || (untouched('summer') && untouched('winter')))) {
       fill.summer = suggested.summer;
       fill.winter = suggested.winter;
       record.summer = { before: filled.summer?.before ?? current.summer, value: suggested.summer };
