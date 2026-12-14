@@ -206,6 +206,9 @@ export function PlantForm({
   const [daysAgo, setDaysAgo] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameMissing, setNameMissing] = useState(false);
+  // Bumped when a suggested Name is used, to flash the Name field.
+  const [nameFlash, setNameFlash] = useState(0);
   const care = useCareSuggestionFields({
     species,
     initialSpecies: initial.species ?? null,
@@ -226,9 +229,13 @@ export function PlantForm({
     const summerDays = parseDays(summer);
     const winterDays = parseDays(winter);
     if (!roomId) return setError(f.roomRequired);
-    if (trimmed.length < 1 || trimmed.length > 60) return setError(f.nameRequired);
-    // Typed but not picked from the suggestions.
-    if (!species && speciesQuery.trim()) return setError(f.speciesInvalid);
+    if (trimmed.length < 1 || trimmed.length > 60) {
+      setNameMissing(true);
+      return setError(f.nameRequired);
+    }
+    // Typed but not in Pl@ntNet's list: kept as typed.
+    const typed = speciesQuery.trim();
+    const savedSpecies = species ?? (typed ? { scientificName: typed, commonName: null } : null);
     if (summerDays === null || winterDays === null) return setError(f.intervalInvalid);
     setSaving(true);
     setError(null);
@@ -237,7 +244,7 @@ export function PlantForm({
         {
           roomId,
           name: trimmed,
-          species,
+          species: savedSpecies,
           description: description.trim(),
           descriptionSourceUrl: care.descriptionSource(description),
           intervals: { summer: summerDays, winter: winterDays },
@@ -262,8 +269,26 @@ export function PlantForm({
         />
       </View>
       <View style={styles.field}>
-        <Field label={f.nameLabel} value={name} onChangeText={setName} autoCapitalize="sentences" maxLength={60} />
-        <NameSuggestions species={species} name={name} onUse={setName} />
+        <Field
+          label={f.nameLabel}
+          value={name}
+          onChangeText={(text) => {
+            setName(text);
+            setNameMissing(false);
+          }}
+          autoCapitalize="sentences"
+          maxLength={60}
+          invalid={nameMissing}
+          flashKey={nameFlash}
+        />
+        <NameSuggestions
+          species={species}
+          onUse={(suggested) => {
+            setName(suggested);
+            setNameMissing(false);
+            setNameFlash((n) => n + 1);
+          }}
+        />
       </View>
       <SpeciesField
         species={species}
@@ -276,6 +301,8 @@ export function PlantForm({
         label={f.descriptionLabel}
         value={description}
         onChangeText={setDescription}
+        style={styles.description}
+        textAlignVertical="top"
         multiline
         maxLength={2000}
       />
@@ -313,13 +340,17 @@ export function PlantForm({
   );
 }
 
-/** The chosen Species' common and scientific names, to tap to use as the Plant's Name. */
-function NameSuggestions({ species, name, onUse }: { species: Species | null; name: string; onUse: (name: string) => void }) {
+/**
+ * The chosen Species' common and scientific names, to tap to use as the Plant's Name. Gone
+ * once one is used, until another Species is chosen.
+ */
+function NameSuggestions({ species, onUse }: { species: Species | null; onUse: (name: string) => void }) {
   const colors = useColors();
+  const [usedFor, setUsedFor] = useState<string | null>(null);
   const names = [species?.commonName, species?.scientificName].filter(
-    (n): n is string => !!n && n.length <= 60 && n !== name.trim(),
+    (n): n is string => !!n && n.length <= 60,
   );
-  if (names.length === 0) return null;
+  if (names.length === 0 || usedFor === species?.scientificName) return null;
   return (
     <View style={styles.suggestions}>
       {names.map((suggested) => (
@@ -327,7 +358,10 @@ function NameSuggestions({ species, name, onUse }: { species: Species | null; na
           key={suggested}
           accessibilityRole="button"
           accessibilityLabel={f.useNameLabel(suggested)}
-          onPress={() => onUse(suggested)}
+          onPress={() => {
+            setUsedFor(species?.scientificName ?? null);
+            onUse(suggested);
+          }}
           style={({ pressed }) => [styles.suggestion, { backgroundColor: colors.chip }, pressed && { opacity: 0.6 }]}>
           <Text style={[styles.suggestionText, { color: accent }]} numberOfLines={1}>
             {f.useName(suggested)}
@@ -446,7 +480,8 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   half: { flex: 1, minWidth: 140 },
   lastWatered: { flex: 1, alignItems: 'center' },
-  badge: { alignSelf: 'flex-start', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
+  description: { minHeight: 140 },
+  badge: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
   badgeText: { fontSize: 13, fontWeight: '600' },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   suggestion: { borderRadius: 99, paddingHorizontal: 12, paddingVertical: 7, maxWidth: '100%' },

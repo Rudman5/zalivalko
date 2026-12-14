@@ -9,11 +9,25 @@ import { useLiveData } from '@/components/live';
 import { MuteButton, usePlantMute } from '@/components/mutes';
 import { usePhotoUrls } from '@/components/photos';
 import { DueBadge } from '@/components/plants';
+import { PLANTS_AND_ROOMS, rememberedValue, useRemembered } from '@/components/remembered';
 import { SpeciesName } from '@/components/species';
-import { Body, Button, Card, ErrorText, Heading, IconButton, Row, Screen, TextButton, Title, TopBar } from '@/components/ui';
+import {
+  Body,
+  Button,
+  Card,
+  ErrorText,
+  Heading,
+  IconButton,
+  Row,
+  Screen,
+  TextButton,
+  Title,
+  TopBar,
+  useColors,
+} from '@/components/ui';
 import { useWateringActions, WaterButton, wateredAgo, wateredByName } from '@/components/watering';
 import { deletePlant, getPlant, PlantError, type Plant } from '@/data/plants';
-import { listRooms } from '@/data/rooms';
+import { listRooms, type Room } from '@/data/rooms';
 import { listWaterings, type Watering } from '@/data/waterings';
 import { useMyHousehold } from '@/households/my-household';
 import { dayHere, formatDay, today } from '@/lib/days';
@@ -25,18 +39,28 @@ import { getsReminders } from '@/web-app/gets-reminders';
 
 const t = strings.plant;
 
+type Loaded = { plant: Plant; roomName: string; history: Watering[] };
+
+/** The Plant as the Agenda or the Plants tab last loaded it, without its Waterings yet. */
+function fromList(id: string): Loaded | null {
+  const list = rememberedValue<{ plants: Plant[]; rooms: Room[] }>(PLANTS_AND_ROOMS);
+  const plant = list?.plants.find((p) => p.id === id);
+  if (!list || !plant) return null;
+  return { plant, roomName: list.rooms.find((r) => r.id === plant.roomId)?.name ?? '', history: [] };
+}
+
 /** One Plant: its details, when it's due and its recent Waterings, with Water, Mute, edit and delete. */
 export default function PlantScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const colors = useColors();
   const { household, members, refresh: refreshHousehold } = useMyHousehold();
-  const [loaded, setLoaded] = useState<{ plant: Plant; roomName: string; history: Watering[] } | null>(
-    null,
-  );
+  // Opened from a list, it shows the Plant as the list had it while its own details load.
+  const [loaded, setLoaded] = useRemembered<Loaded | null>(`plant:${id}`, () => fromList(id));
   const [failure, setFailure] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const mute = usePlantMute(getsReminders ? id : null);
   const photoPath = loaded?.plant.photoPath ?? null;
-  const photoUrl = usePhotoUrls([photoPath])[photoPath ?? ''] ?? null;
+  const photoUrl = usePhotoUrls([photoPath])[photoPath ?? ''];
 
   const load = useCallback(async () => {
     // Members who joined since can have watered: pick up their names.
@@ -53,7 +77,7 @@ export default function PlantScreen() {
       setLoaded(null);
       setFailure(e instanceof PlantError && e.reason === 'plant_not_found' ? t.gone : t.loadFailed);
     }
-  }, [id, refreshHousehold]);
+  }, [id, refreshHousehold, setLoaded]);
 
   const { busyPlantId, water, undo, toast } = useWateringActions(load);
   // Other Members' changes, and Watered taps not sent yet.
@@ -142,7 +166,10 @@ export default function PlantScreen() {
             }
           />
         }>
-        {photoPath && photoUrl ? (
+        {photoPath && photoUrl === undefined ? (
+          // Its photo is on its way: keep its space.
+          <View style={[styles.photo, { backgroundColor: colors.chip }]} />
+        ) : photoPath && photoUrl ? (
           <Image
             source={{ uri: photoUrl, cacheKey: photoPath }}
             accessible
@@ -152,11 +179,9 @@ export default function PlantScreen() {
             style={styles.photo}
           />
         ) : null}
-        {/* A Name too long to share its line puts the buttons on the next one. */}
-        <View style={styles.nameRow}>
-          <View style={styles.name}>
-            <Title>{plant.name}</Title>
-          </View>
+        {/* When it's due, Mute and Water on one line, so a long Name has the next to itself. */}
+        <View style={styles.statusRow}>
+          {due ? <DueBadge status={dueStatus(due, day)} /> : <View />}
           <View style={styles.buttons}>
             <MuteButton mute={mute} plantName={plant.name} />
             <WaterButton
@@ -167,7 +192,7 @@ export default function PlantScreen() {
             />
           </View>
         </View>
-        {due ? <DueBadge status={dueStatus(due, day)} /> : null}
+        <Title>{plant.name}</Title>
         {mute.muted ? <Body muted>{t.mutedHelp}</Body> : null}
         {mute.failed ? <ErrorText>{t.muteFailed}</ErrorText> : null}
         {plant.description ? (
@@ -233,8 +258,7 @@ const styles = StyleSheet.create({
   photo: { width: '100%', maxWidth: 420, aspectRatio: 1, alignSelf: 'center', borderRadius: 16 },
   fill: { flex: 1 },
   historyText: { flex: 1, minWidth: 0 },
-  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 8 },
-  name: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  buttons: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
+  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  buttons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   description: { gap: 4 },
 });

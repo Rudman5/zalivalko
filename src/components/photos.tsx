@@ -42,17 +42,43 @@ export async function downloadPlantPhoto(photoPath: string): Promise<PickedPhoto
   return { uri: await downloadPhoto(url) };
 }
 
-/** Short-lived URLs for showing photos, by photo path. Refetched when the paths change. */
-export function usePhotoUrls(paths: (string | null)[]): Record<string, string | null> {
+// Signed URLs last an hour (photoUrls); reuse one for most of that, so a photo shows at once on
+// every screen and the browser doesn't download it again under a new address.
+const URL_REUSE_MS = 45 * 60 * 1000;
+const signed = new Map<string, { url: string | null; until: number }>();
+
+function knownUrls(paths: string[]): Record<string, string | null> {
+  const now = Date.now();
+  const known: Record<string, string | null> = {};
+  for (const path of paths) {
+    const hit = signed.get(path);
+    if (hit && hit.until > now) known[path] = hit.url;
+  }
+  return known;
+}
+
+/**
+ * Short-lived URLs for showing photos, by photo path: undefined while still being fetched,
+ * null when the photo can't be shown. Refetched when the paths change.
+ */
+export function usePhotoUrls(paths: (string | null)[]): Record<string, string | null | undefined> {
   const wanted = [...new Set(paths.filter((p): p is string => p !== null))].sort();
   const key = wanted.join('\n');
-  const [urls, setUrls] = useState<Record<string, string | null>>({});
+  const [urls, setUrls] = useState<Record<string, string | null>>(() => knownUrls(wanted));
   useEffect(() => {
     let current = true;
-    const toSign = key ? key.split('\n') : [];
+    const all = key ? key.split('\n') : [];
+    const known = knownUrls(all);
+    setUrls((old) => ({ ...old, ...known }));
+    const toSign = all.filter((path) => !(path in known));
+    if (toSign.length === 0) return;
     // A photo that can't be shown just falls back to the initial badge.
     photoUrls(supabase, toSign)
-      .then((found) => current && setUrls((old) => ({ ...old, ...found })))
+      .then((found) => {
+        const until = Date.now() + URL_REUSE_MS;
+        for (const [path, url] of Object.entries(found)) signed.set(path, { url, until });
+        if (current) setUrls((old) => ({ ...old, ...found }));
+      })
       .catch(() => {});
     return () => {
       current = false;
@@ -61,18 +87,25 @@ export function usePhotoUrls(paths: (string | null)[]): Record<string, string | 
   return urls;
 }
 
-/** A Plant's photo, or its initial badge when it has none (or it can't be loaded). */
+/**
+ * A Plant's photo, or its initial badge when it has none (or it can't be loaded). While its
+ * address is on its way, an empty circle of the same size holds its place.
+ */
 export function PlantPhoto({
   name,
   photoPath,
   url,
-  size,
+  size = 36,
 }: {
   name: string;
   photoPath: string | null;
   url: string | null | undefined;
   size?: number;
 }) {
+  const colors = useColors();
+  if (photoPath && url === undefined) {
+    return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.chip }} />;
+  }
   return <PlantThumb name={name} size={size} photo={photoPath && url ? { uri: url, cacheKey: photoPath } : null} />;
 }
 
@@ -130,6 +163,8 @@ export function PhotoField({
   const urls = usePhotoUrls([currentPhotoPath]);
   const currentUrl = currentPhotoPath ? urls[currentPhotoPath] : null;
   const shown = picked ? picked.uri : currentUrl;
+  // The saved photo's address is still on its way: keep its space.
+  const loading = !picked && currentPhotoPath !== null && currentUrl === undefined;
 
   useEffect(() => {
     // Android may stop the app while the camera is open; pick up the photo it took.
@@ -164,23 +199,32 @@ export function PhotoField({
       <Row>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t.take}
+          accessibilityLabel={shown || loading ? t.retake : t.take}
           onPress={() => choose('camera')}
           style={({ pressed }) => [
             styles.tile,
-            shown
-              ? { borderColor: colors.border, borderStyle: 'solid' }
+            shown || loading
+              ? [styles.tileWithPhoto, { borderColor: colors.border, backgroundColor: colors.chip }]
               : { borderColor: accent, backgroundColor: colors.field },
             pressed && { opacity: 0.6 },
           ]}>
-          {shown ? (
-            <Image
-              source={picked ? { uri: picked.uri } : { uri: shown, cacheKey: currentPhotoPath ?? undefined }}
-              accessible
-              accessibilityLabel={name ? t.alt(name) : t.label}
-              contentFit="cover"
-              style={styles.tilePhoto}
-            />
+          {loading ? null : shown ? (
+            <>
+              <Image
+                source={picked ? { uri: picked.uri } : { uri: shown, cacheKey: currentPhotoPath ?? undefined }}
+                accessible
+                accessibilityLabel={name ? t.alt(name) : t.label}
+                contentFit="cover"
+                transition={150}
+                style={styles.tilePhoto}
+              />
+              {/* Over the photo: tap it to take another. */}
+              <View style={styles.overlay}>
+                <View style={styles.overlayIcon}>
+                  <Ionicons name="camera-outline" size={22} color="#FFFFFF" />
+                </View>
+              </View>
+            </>
           ) : (
             <Ionicons name="camera-outline" size={34} color={accent} />
           )}
@@ -207,5 +251,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
+  tileWithPhoto: { width: 120, height: 120, borderStyle: 'solid', borderWidth: 1 },
   tilePhoto: { width: '100%', height: '100%' },
+  overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.25)' },
+  overlayIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
 });

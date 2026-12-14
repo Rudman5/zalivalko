@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -174,15 +175,36 @@ export function ErrorText({ children }: { children: ReactNode }) {
   return <Text style={[styles.body, { color: danger }]}>{children}</Text>;
 }
 
-export function Field({ label, ...input }: TextInputProps & { label: string }) {
+/**
+ * A labelled text input. `invalid` gives it a red border. Changing `flashKey` briefly outlines
+ * it in green, e.g. when a suggestion was filled in.
+ */
+export function Field({
+  label,
+  invalid,
+  flashKey,
+  style,
+  ...input
+}: TextInputProps & { label: string; invalid?: boolean; flashKey?: number }) {
   const colors = useColors();
+  const flash = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!flashKey) return;
+    flash.setValue(1);
+    Animated.timing(flash, { toValue: 0, duration: 700, useNativeDriver: false }).start();
+  }, [flashKey, flash]);
+
+  const borderColor = flash.interpolate({
+    inputRange: [0, 1],
+    outputRange: [invalid ? danger : colors.border, accent],
+  });
   return (
     <View style={styles.field}>
-      <Text style={[styles.label, { color: colors.muted }]}>{label}</Text>
-      <TextInput
-        {...input}
-        style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.field }]}
-      />
+      <Text style={[styles.label, { color: invalid ? danger : colors.muted }]}>{label}</Text>
+      <Animated.View style={[styles.inputFrame, { borderColor, backgroundColor: colors.field }]}>
+        <TextInput {...input} style={[styles.input, { color: colors.text }, style]} />
+      </Animated.View>
     </View>
   );
 }
@@ -268,7 +290,8 @@ const styles = StyleSheet.create({
   body: { fontSize: 16, lineHeight: 22 },
   field: { gap: 6 },
   label: { fontSize: 14, fontWeight: '600' },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 18 },
+  inputFrame: { borderWidth: 1, borderRadius: 10 },
+  input: { paddingHorizontal: 14, paddingVertical: 12, fontSize: 18 },
   button: { borderRadius: 10, paddingVertical: 14, alignItems: 'center', minHeight: 50, justifyContent: 'center' },
   buttonText: { fontSize: 17, fontWeight: '600' },
 });

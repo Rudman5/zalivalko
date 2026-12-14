@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLiveData } from '@/components/live';
 import { usePhotoUrls } from '@/components/photos';
 import { Chips, describeDueStatus, toAgendaRow, type AgendaRow } from '@/components/plants';
+import { PLANTS_AND_ROOMS, useRemembered } from '@/components/remembered';
 import { Body, Button, ErrorText, IconButton, TextButton, useColors } from '@/components/ui';
 import { useWateringActions, WaterButton } from '@/components/watering';
 import { listPlants, type Plant } from '@/data/plants';
@@ -25,7 +26,7 @@ const ALL = 'all';
 export default function PlantsScreen() {
   const colors = useColors();
   const { household } = useMyHousehold();
-  const [loaded, setLoaded] = useState<{ plants: Plant[]; rooms: Room[] } | null>(null);
+  const [loaded, setLoaded] = useRemembered<{ plants: Plant[]; rooms: Room[] } | null>(PLANTS_AND_ROOMS, () => null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [roomFilter, setRoomFilter] = useState<string>(ALL);
@@ -39,7 +40,7 @@ export default function PlantsScreen() {
     } catch {
       setLoadFailed(true);
     }
-  }, []);
+  }, [setLoaded]);
 
   const { busyPlantId, water, undo, toast } = useWateringActions(reload);
   // Other Members' changes, and Watered taps not sent yet.
@@ -175,7 +176,10 @@ function PlantTile({
         accessibilityLabel={`${plant.name}, ${roomName}, ${describeDueStatus(status)}`}
         onPress={() => router.push({ pathname: '/plants/[id]', params: { id: plant.id } })}
         style={({ pressed }) => pressed && { opacity: 0.6 }}>
-        {plant.photoPath && photoUrl ? (
+        {plant.photoPath && photoUrl === undefined ? (
+          // Its photo is on its way: keep its space.
+          <View style={[styles.photo, { backgroundColor: colors.chip }]} />
+        ) : plant.photoPath && photoUrl ? (
           <Image
             source={{ uri: photoUrl, cacheKey: plant.photoPath }}
             contentFit="cover"

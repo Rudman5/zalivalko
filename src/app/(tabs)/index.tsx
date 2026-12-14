@@ -16,6 +16,7 @@ import { useSession } from '@/auth/session';
 import { useLiveData } from '@/components/live';
 import { PlantPhoto, usePhotoUrls } from '@/components/photos';
 import { Chips, toAgendaRow, type AgendaRow } from '@/components/plants';
+import { PLANTS_AND_ROOMS, useRemembered } from '@/components/remembered';
 import { AskForReminders } from '@/components/reminders';
 import { Body, Button, ErrorText, useColors } from '@/components/ui';
 import { type StillDuePlant, useWateringActions, WaterButton, WateredAll, wateredByName } from '@/components/watering';
@@ -49,7 +50,7 @@ export default function AgendaScreen() {
   const { session } = useSession();
   const memberId = session?.user.id ?? null;
   const { household, members: loadedMembers, refresh: refreshHousehold } = useMyHousehold();
-  const [loaded, setLoaded] = useState<{ plants: Plant[]; rooms: Room[] } | null>(null);
+  const [loaded, setLoaded] = useRemembered<{ plants: Plant[]; rooms: Room[] } | null>(PLANTS_AND_ROOMS, () => null);
   const [loadFailed, setLoadFailed] = useState(false);
   /** What this device last loaded, read when loading fails (e.g. no signal). */
   const [lastKnown, setLastKnown] = useState<AgendaData | null>(null);
@@ -74,7 +75,7 @@ export default function AgendaScreen() {
       if (memberId) setLastKnown(await offlineAgenda.read(memberId).catch(() => null));
       setLoadFailed(true);
     }
-  }, [refreshHousehold, memberId]);
+  }, [refreshHousehold, memberId, setLoaded]);
 
   // Keep what was loaded, to show next time there's no signal.
   useEffect(() => {
