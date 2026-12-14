@@ -1,9 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSession } from '@/auth/session';
 import { showDialog } from '@/components/dialog';
+import { Ionicons } from '@/components/icons';
 import { Body, Button, Card, useColors } from '@/components/ui';
 import type { Member } from '@/data/households';
 import type { Plant } from '@/data/plants';

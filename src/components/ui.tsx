@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import type { ComponentProps, ReactNode } from 'react';
 import {
@@ -16,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Ionicons } from '@/components/icons';
 import { strings } from '@/strings';
 
 // Content never stretches wider than this, so screens read well on tablets too.

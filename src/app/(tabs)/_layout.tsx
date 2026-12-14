@@ -1,8 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
 import type { ColorValue } from 'react-native';
 
+import { Ionicons } from '@/components/icons';
 import { accent, useColors } from '@/components/ui';
 import { strings } from '@/strings';
 

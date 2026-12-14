@@ -1,10 +1,10 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { showDialog } from '@/components/dialog';
+import { Ionicons } from '@/components/icons';
 import { downloadPhoto, shrinkToJpeg } from '@/components/photo-files';
 import { PlantThumb } from '@/components/plants';
 import { accent, Body, Row, TextButton, useColors } from '@/components/ui';
