@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CareSuggestionPanel, useCareSuggestion, WikipediaCredit } from '@/components/care-suggestion';
+import { DateField } from '@/components/date-field';
 import { SpeciesField } from '@/components/species';
-import { accent, Body, Button, ErrorText, Field, Row, TextButton, useColors } from '@/components/ui';
+import { accent, Body, Button, ErrorText, Field, Row, useColors } from '@/components/ui';
 import { PlantError, type Plant, type PlantDetails, type Species } from '@/data/plants';
 import type { Room } from '@/data/rooms';
 import { dayHere, formatDay, today } from '@/lib/days';
 import { strings } from '@/strings';
-import { addDays, intervalInForce, type AgendaPlant, type DueStatus, type Winter } from '@/watering-rules';
+import { addDays, daysBetween, intervalInForce, type AgendaPlant, type DueStatus, type Winter } from '@/watering-rules';
 
 const leaf = '#2F7A4F';
 
@@ -168,7 +169,7 @@ const DEFAULT_SUMMER = '7';
 const DEFAULT_WINTER = '14';
 
 // How far back "Last watered?" can go.
-const MAX_DAYS_AGO = 60;
+const MAX_DAYS_AGO = 365;
 
 /**
  * The Plant's details, for adding (with "Last watered?", in days before today) or editing.
@@ -203,7 +204,7 @@ export function PlantForm({
   const [description, setDescription] = useState(initial.description ?? '');
   const [summer, setSummer] = useState(initial.intervals?.summer.toString() ?? DEFAULT_SUMMER);
   const [winter, setWinter] = useState(initial.intervals?.winter.toString() ?? DEFAULT_WINTER);
-  const [daysAgo, setDaysAgo] = useState(0);
+  const [lastWateredOn, setLastWateredOn] = useState(today);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameMissing, setNameMissing] = useState(false);
@@ -249,7 +250,7 @@ export function PlantForm({
           descriptionSourceUrl: care.descriptionSource(description),
           intervals: { summer: summerDays, winter: winterDays },
         },
-        daysAgo,
+        daysBetween(lastWateredOn, today()),
       );
     } catch (e) {
       setError(messageFor(e));
@@ -316,22 +317,15 @@ export function PlantForm({
         </View>
       </Row>
       {askLastWatered ? (
-        <View style={styles.field}>
-          <Body muted>{f.lastWatered}</Body>
-          <Row>
-            <TextButton
-              title={`‹ ${f.earlier}`}
-              onPress={() => setDaysAgo((d) => Math.min(MAX_DAYS_AGO, d + 1))}
-            />
-            <View style={styles.lastWatered} accessibilityLiveRegion="polite">
-              <Body>{f.daysAgo(daysAgo)}</Body>
-              <Body muted>{formatDay(addDays(today(), -daysAgo))}</Body>
-            </View>
-            {daysAgo > 0 ? (
-              <TextButton title={`${f.later} ›`} onPress={() => setDaysAgo((d) => Math.max(0, d - 1))} />
-            ) : null}
-          </Row>
-        </View>
+        <DateField
+          label={f.lastWatered}
+          value={lastWateredOn}
+          min={addDays(today(), -MAX_DAYS_AGO)}
+          max={today()}
+          onChange={setLastWateredOn}
+          words={f.daysAgo(daysBetween(lastWateredOn, today()))}
+          date={formatDay(lastWateredOn)}
+        />
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
       <Button title={saveTitle} busy={saving} onPress={save} />
@@ -479,7 +473,6 @@ const styles = StyleSheet.create({
   chip: { borderWidth: 1, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 7, minHeight: 36, justifyContent: 'center' },
   field: { gap: 6 },
   half: { flex: 1, minWidth: 140 },
-  lastWatered: { flex: 1, alignItems: 'center' },
   description: { minHeight: 140 },
   badge: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
   badgeText: { fontSize: 13, fontWeight: '600' },

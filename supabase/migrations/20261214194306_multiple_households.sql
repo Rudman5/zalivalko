@@ -266,6 +266,10 @@ begin
   return null;
 end
 $$;
+-- As before, only the leave-household Edge Function (the secret key) may call it: it passes the
+-- verified caller's own id, so nobody can make someone else leave.
+revoke execute on function public.leave_household(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.leave_household(uuid, boolean) to service_role;
 
 -- The creator of the signed-in person's open Household removes another Member from it.
 -- Errors: not_signed_in, not_household_creator, cannot_remove_yourself, not_a_member
