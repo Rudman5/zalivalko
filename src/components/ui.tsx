@@ -112,6 +112,7 @@ export function IconButton({
   onPress,
   busy,
   selected,
+  danger: isDanger,
 }: {
   icon: ComponentProps<typeof Ionicons>['name'];
   label: string;
@@ -119,6 +120,8 @@ export function IconButton({
   busy?: boolean;
   /** Shown filled, e.g. a Mute that is on. */
   selected?: boolean;
+  /** A red icon, for deleting. */
+  danger?: boolean;
 }) {
   const colors = useColors();
   return (
@@ -134,7 +137,7 @@ export function IconButton({
         { backgroundColor: selected ? colors.chip : colors.field, borderColor: colors.border },
         (pressed || busy) && { opacity: 0.6 },
       ]}>
-      <Ionicons name={icon} size={20} color={colors.text} />
+      <Ionicons name={icon} size={20} color={isDanger ? danger : colors.text} />
     </Pressable>
   );
 }

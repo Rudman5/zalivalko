@@ -393,6 +393,8 @@ export const strings = {
   rooms: {
     title: 'Rooms',
     body: 'Rooms group your Plants by where they live. Any Member can add, rename or delete them.', // glossary-ok: the verb
+    listHeading: 'Your Rooms',
+    addHeading: 'Add a Room',
     empty: 'No Rooms yet. Add the first one below.',
     newRoomLabel: 'New Room', // glossary-ok: the field's label, not a Plant's Name
     add: 'Add Room',
